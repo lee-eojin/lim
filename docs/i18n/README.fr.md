@@ -228,7 +228,7 @@ Les cinq premiers réglages s'appliquent à un seul dépôt. Pour en changer un,
 
 ## Mesures
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) liste <!--total-->279 comportements sur six axes : do, tell, ask, silence, stop et evidence. Les tests unitaires de la CI couvrent <!--tested-->273 de ces comportements, y compris des exécutions sur de vrais dépôts git temporaires et le hook de commit gate. Les <!--rest-->6 autres exigent une exécution du modèle : demander une seule fois pour P3 à P5, garder chaque étape dans la liste de tâches avec une raison pour chaque étape sautée, écrire un test de régression pour chaque P1 ou P2 corrigé, revérifier un constat que vous contestez, recommander une règle pour un type de constat qui revient sans cesse et signaler le code ajouté sans cause connue. Le dernier a une fixture dans [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), et le premier a une exécution manuelle dans [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) liste <!--total-->280 comportements sur six axes : do, tell, ask, silence, stop et evidence. Les tests unitaires de la CI couvrent <!--tested-->274 de ces comportements, y compris des exécutions sur de vrais dépôts git temporaires et le hook de commit gate. Les <!--rest-->6 autres exigent une exécution du modèle : demander une seule fois pour P3 à P5, garder chaque étape dans la liste de tâches avec une raison pour chaque étape sautée, écrire un test de régression pour chaque P1 ou P2 corrigé, revérifier un constat que vous contestez, recommander une règle pour un type de constat qui revient sans cesse et signaler le code ajouté sans cause connue. Le dernier a une fixture dans [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), et le premier a une exécution manuelle dans [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
 
 Un benchmark de détection donne au réviseur des modifications dans des dépôts temporaires dont les noms n'indiquent pas qu'il s'agit d'un test. [`evals/review-loop/detection/`](../../evals/review-loop/detection/) contient 12 modifications contenant chacune un bug introduit volontairement et 6 modifications propres. [`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/) contient 10 bugs plus difficiles, par exemple un bug visible seulement dans un fichier que le diff ne touche pas, un autre visible seulement en suivant quatre fichiers, un autre au milieu d'un diff de 183 lignes, une race condition entre deux recherches, un buffer vidé avant qu'une écriture asynchrone ne le lise et un verrou qui n'est pas libéré sur un chemin d'erreur, ainsi que 6 modifications propres qui ont l'air suspectes. Résultats avec 3 exécutions par cas, du 2026-10-25 pour le jeu standard et du 2026-10-26 pour le jeu difficile :
 
@@ -236,7 +236,9 @@ Un benchmark de détection donne au réviseur des modifications dans des dépôt
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 sur 36 | 0 sur 18 | 30 sur 30 | 0 sur 18 | 3,11 $ |
 | claude-sonnet-5-5 | non exécuté | non exécuté | 29 sur 30 | 0 sur 18 | 1,14 $ |
-| claude-haiku-5-5 | non exécuté | non exécuté | 30 sur 30 | 3 sur 18 | 0,09 $, selon Claude Code |
+| claude-haiku-5-5 | non exécuté | non exécuté | 30 sur 30 | 3 sur 18 | 0,09 $ |
+
+Les montants en dollars sont l'estimation au tarif liste rapportée par Claude Code (`total_cost_usd`), et non une facture séparée. Avec un abonnement Claude, l'exécution utilise le quota de votre formule ; vous n'êtes facturé d'environ ce montant que si `claude` s'exécute avec une clé API.
 
 Par défaut, le réviseur tourne avec le modèle de votre session. Opus a trouvé tous les bugs introduits dans les deux jeux, donc le benchmark ne peut pas encore montrer pour lui une baisse des bugs trouvés. Pour savoir s'il permet au moins de voir un `reviewer.md` moins bon, Opus a aussi exécuté le jeu difficile avec un `reviewer.md` réduit à son format de sortie : il a encore trouvé 30 sur 30, a donné 1 faux P2 sur 18 exécutions propres et a soulevé 83 constats de P3 à P5 là où le réviseur complet en soulevait 55. Pour Opus, trouver ces bugs dépend davantage du modèle que des instructions, et un `reviewer.md` moins bon se manifeste par des fausses alertes et du bruit. 
 
@@ -362,7 +364,7 @@ review-loop fonctionne avec les vérifications que vous avez déjà. Plus vos sc
 
 ## Feuille de route
 
-- Des evals au niveau du modèle avec `claude plugin eval` pour les comportements que les tests unitaires ne peuvent pas couvrir, et une comparaison à l'aveugle de la qualité et du coût des revues
+- Des evals au niveau du modèle au-delà des sessions Claude Code headless de [`evals/e2e/`](../../evals/e2e/README.md) : `claude plugin eval` dès que son sandbox laisse review-loop lancer git, et une comparaison à l'aveugle de la qualité et du coût des revues
 
 ## Contribuer
 

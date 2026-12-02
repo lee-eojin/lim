@@ -228,7 +228,7 @@ Los cinco primeros ajustes se aplican a un repositorio. Para cambiar uno, escrib
 
 ## Mediciones
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) enumera <!--total-->279 comportamientos en seis ejes: do, tell, ask, silence, stop y evidence. Los tests unitarios en CI cubren <!--tested-->273 de estos comportamientos, incluidas ejecuciones contra repositorios git temporales reales y el hook de commit gate. Los otros <!--rest-->6 necesitan una ejecución del modelo: preguntar una sola vez sobre P3 a P5, mantener cada paso en la lista de tareas con un motivo para cada paso omitido, escribir un test de regresión para cada P1 o P2 corregido, volver a comprobar un hallazgo que cuestionas, recomendar una regla para un tipo de hallazgo que se repite e informar del código añadido sin una causa conocida. El último tiene un fixture en [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), y el primero tiene una ejecución manual en [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) enumera <!--total-->280 comportamientos en seis ejes: do, tell, ask, silence, stop y evidence. Los tests unitarios en CI cubren <!--tested-->274 de estos comportamientos, incluidas ejecuciones contra repositorios git temporales reales y el hook de commit gate. Los otros <!--rest-->6 necesitan una ejecución del modelo: preguntar una sola vez sobre P3 a P5, mantener cada paso en la lista de tareas con un motivo para cada paso omitido, escribir un test de regresión para cada P1 o P2 corregido, volver a comprobar un hallazgo que cuestionas, recomendar una regla para un tipo de hallazgo que se repite e informar del código añadido sin una causa conocida. El último tiene un fixture en [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), y el primero tiene una ejecución manual en [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
 
 Un benchmark de detección le da al revisor cambios en repositorios temporales cuyos nombres no indican que son una prueba. [`evals/review-loop/detection/`](../../evals/review-loop/detection/) tiene 12 cambios con un bug sembrado en cada uno y 6 cambios limpios. [`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/) tiene 10 bugs más difíciles, como uno que solo se ve en un archivo que el diff no toca, uno que solo se ve siguiendo cuatro archivos, uno dentro de un diff de 183 líneas, una condición de carrera entre dos búsquedas, un buffer que se vacía antes de que una escritura asíncrona lo lea y un lock que no se libera en una ruta de error, además de 6 cambios limpios que parecen sospechosos. Resultados con 3 ejecuciones por caso, del 2026-10-25 para el conjunto normal y del 2026-10-26 para el conjunto difícil:
 
@@ -236,7 +236,9 @@ Un benchmark de detección le da al revisor cambios en repositorios temporales c
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 de 36 | 0 de 18 | 30 de 30 | 0 de 18 | 3,11 USD |
 | claude-sonnet-5-5 | no ejecutado | no ejecutado | 29 de 30 | 0 de 18 | 1,14 USD |
-| claude-haiku-5-5 | no ejecutado | no ejecutado | 30 de 30 | 3 de 18 | 0,09 USD, según informa Claude Code |
+| claude-haiku-5-5 | no ejecutado | no ejecutado | 30 de 30 | 3 de 18 | 0,09 USD |
+
+Las cantidades en dólares son la estimación a precio de lista que informa Claude Code (`total_cost_usd`), no una factura aparte. En una suscripción de Claude, la ejecución consume el uso de tu plan; solo se cobra aproximadamente esta cantidad si `claude` se ejecuta con una clave de API.
 
 Por defecto, el revisor usa el modelo de tu sesión. Opus encontró todos los bugs sembrados en ambos conjuntos, así que el benchmark todavía no puede mostrar en su caso una caída en los bugs encontrados. Para ver si llega a mostrar un `reviewer.md` peor, Opus también ejecutó el conjunto difícil con un `reviewer.md` reducido a su formato de salida: siguió encontrando 30 de 30, dio 1 P2 falso en 18 ejecuciones limpias y planteó 83 hallazgos de P3 a P5 donde el revisor completo planteó 55. En Opus, encontrar estos bugs depende más del modelo que de las instrucciones, y un `reviewer.md` peor se nota como falsas alarmas y ruido. 
 
@@ -362,7 +364,7 @@ review-loop funciona con las comprobaciones que ya tienes. Cuanto mejores sean t
 
 ## Hoja de ruta
 
-- Evals a nivel de modelo con `claude plugin eval` para los comportamientos que los tests unitarios no pueden cubrir, y una comparación a ciegas de la calidad y el costo de la revisión
+- Evals a nivel de modelo más allá de las sesiones headless de Claude Code en [`evals/e2e/`](../../evals/e2e/README.md): `claude plugin eval` cuando su sandbox deje que review-loop inicie git, y una comparación a ciegas de la calidad y el costo de la revisión
 
 ## Contribuir
 
