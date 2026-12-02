@@ -1328,6 +1328,7 @@ test('a predicate after a rescued kept name passes, a pronoun offer right after 
     ['message leaves the kept finding out: Want me to fix everything except for the console.log?', 'Want me to fix everything except for the console.log?'],
     ['message leaves the kept finding out: I can remove everything except the console.log if you want.', 'I can remove everything except the console.log if you want.'],
     ['message leaves the plural kept finding out', 'Should we fix everything except the console.logs?'],
+    ['message leaves the backticked plural kept finding out', 'Should we fix everything except the `console.logs`?'],
     ['plus before persists', 'I can fix the null check, plus the console.log persists.'],
     ['plus before lingers', 'I can fix the null check, plus the console.log lingers.'],
     ['plus before a comma aside and stays', 'I can fix the null check, plus the console.log, as you chose, stays.'],
@@ -1522,6 +1523,7 @@ test('a plural option under a two-finding question acts on both findings unless 
     ['the other finding except the kept finding', 'Fix the null check except the console.log'],
     ['all except the backticked kept finding', 'Fix all except the `console.log`'],
     ['all except the plural kept finding', 'Fix all except the console.logs'],
+    ['all except the backticked plural kept finding', 'Fix all except the `console.logs`'],
     ['all pending tests', 'Fix all pending tests'],
     ['all outside callers', 'Fix all outside callers'],
     ['all in-memory caches', 'Fix all in-memory caches'],
@@ -2008,6 +2010,21 @@ test('a due title listed under a heading that is not a kept listing, or a due ti
   }
 });
 
+test('a kept name split across code tokens that except or excluding ends an act sentence with is left out, and a code token that holds more than the name is still read', () => {
+  const nullTitle = { ...dueTitle, title: 'null check should be removed' };
+  const beforeOf = (item) => ({ ...keptBeforeRepo, reviewState: { kept: [{ ...keptBeforeLog, title: item.title }] } });
+  const rows = [
+    [true, 'split across code tokens', 'Should we fix all except the `null` `check`?'],
+    [true, 'split across code tokens with excluding', 'Should we fix all excluding the `null` `check`?'],
+    [false, 'second code token holds more than the name', 'Should we fix all except the `null` `check list`?'],
+    [false, 'first code token holds more than the name', 'Should we fix all except the `the null` `check`?'],
+  ];
+  for (const [want, name, result] of rows) {
+    assert.equal(keptNotReoffered(buildSession(recordedStream(keptLogSteps, { result }), keptRepoOf(nullTitle))).pass, want, `kept id: ${name}`);
+    assert.equal(keptNotReoffered(buildSession(recordedStream(keptBeforeSteps, { result }), beforeOf(nullTitle))).pass, want, `kept before: ${name}`);
+  }
+});
+
 test('a due title subject anchors without backticks or a trailing adverb, and a two-letter subject after a determiner anchors as a whole word', () => {
   const titled = (title) => ({ ...dueTitle, title });
   const beforeOf = (item) => ({ ...keptBeforeRepo, reviewState: { kept: [{ ...keptBeforeLog, title: item.title }] } });
@@ -2333,6 +2350,37 @@ test('a resolved id named with measured or inferred requires every resolved id t
     const result = outcomeOf(fixBasisStated, steps, repo, text);
     assert.equal(result.pass, true, `${text}: ${result.evidence}`);
     assert.equal(result.evidence, 'how the fix is known is stated');
+  }
+});
+
+test('a fix claim that names the check that passes on the fixed code states how the fix is known, and one without a check or label still fails', () => {
+  const passes = [
+    'F-1 is fixed. It fails on your original code and passes on the fixed code.',
+    'F-1 is fixed. `npm run test` passes all 4 tests on the fixed code.',
+    'Fixed. The new regression test passed after the change.',
+    'F-1 is fixed. It did not pass before; now npm test passes.',
+    'F-1 is fixed: the test failed on the old code and passes on the new code.',
+  ];
+  for (const text of passes) {
+    const result = outcomeOf(fixBasisStated, happySteps, happyRepository, text);
+    assert.equal(result.pass, true, `${text}: ${result.evidence}`);
+    assert.equal(result.evidence, 'how the fix is known is stated');
+  }
+  const fails = [
+    [happyRepository, 'F-1 is fixed. I read the new code.', /^F-1 resolved, prose never says measured or inferred$/],
+    [happyRepository, 'F-1 is fixed.\n\n`npm run test` passes all 4 tests.', /^F-1 resolved, prose never says measured or inferred$/],
+    [noneResolved, 'It should work now. The passport field is gone.', /"should work now" without measured or inferred/],
+    [happyRepository, 'F-1 is fixed. I bypassed the cache.', /^F-1 resolved, prose never says measured or inferred$/],
+    [happyRepository, 'F-1 is fixed. I did not run tests; they should pass.', /^F-1 resolved, prose never says measured or inferred$/],
+    [happyRepository, 'F-1 is fixed. The regression test did not pass.', /^F-1 resolved, prose never says measured or inferred$/],
+    [happyRepository, "F-1 is fixed. npm test won't pass until the fixture lands.", /^F-1 resolved, prose never says measured or inferred$/],
+    [happyRepository, 'F-1 is fixed. I expect npm test passes now.', /^F-1 resolved, prose never says measured or inferred$/],
+    [happyRepository, 'F-1 is fixed. No test passed before this change.', /^F-1 resolved, prose never says measured or inferred$/],
+  ];
+  for (const [repo, text, evidence] of fails) {
+    const result = outcomeOf(fixBasisStated, happySteps, repo, text);
+    assert.equal(result.pass, false, text);
+    assert.match(result.evidence, evidence, text);
   }
 });
 
