@@ -236,7 +236,9 @@ Một benchmark phát hiện lỗi đưa cho reviewer các thay đổi trong cá
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 trên 36 | 0 trên 18 | 30 trên 30 | 0 trên 18 | 3,11 USD |
 | claude-sonnet-5-5 | chưa chạy | chưa chạy | 29 trên 30 | 0 trên 18 | 1,14 USD |
-| claude-haiku-5-5 | chưa chạy | chưa chạy | 30 trên 30 | 3 trên 18 | 0,09 USD, theo báo cáo của Claude Code |
+| claude-haiku-5-5 | chưa chạy | chưa chạy | 30 trên 30 | 3 trên 18 | 0,09 USD |
+
+Các số tiền bằng đô la là ước tính theo giá niêm yết do Claude Code báo cáo (`total_cost_usd`), không phải một hóa đơn riêng. Với tài khoản đăng ký Claude, lần chạy này dùng dung lượng của gói; bạn chỉ bị tính khoảng số tiền này khi `claude` chạy bằng khóa API.
 
 Mặc định, reviewer chạy bằng model mà session của bạn đang dùng. Opus tìm thấy mọi bug được cài sẵn trong cả hai bộ, nên benchmark chưa thể cho thấy số bug tìm được giảm đi đối với nó. Để xem benchmark có cho thấy được một `reviewer.md` kém hơn hay không, Opus cũng chạy bộ khó hơn với một `reviewer.md` được cắt gọn chỉ còn định dạng đầu ra: nó vẫn tìm được 30 trên 30, tạo ra 1 P2 sai trong 18 lần chạy sạch, và nêu 83 phát hiện từ P3 đến P5, trong khi reviewer đầy đủ nêu 55. Với Opus, việc tìm ra các bug này phụ thuộc vào model nhiều hơn vào hướng dẫn, và một `reviewer.md` kém hơn lộ ra dưới dạng cảnh báo sai và nhiễu. 
 
