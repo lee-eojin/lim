@@ -4,6 +4,7 @@ All notable changes to verify. Versions follow [Semantic Versioning](https://sem
 
 ## Unreleased
 
+- Changed: The README no longer says a `python3` inside `.venv/` or `venv/` is refused. verify refuses a script file there; the interpreter is the first `python3` in an absolute `PATH` folder, which is an activated environment's when the session's `PATH` lists it first. (#534)
 - Changed: The README and the skill now say that when `.git` is a file, as in a submodule, a `git init --separate-git-dir` repository, or a linked worktree, verify keeps its runs and check status in `lim/verify/` inside the folder `git rev-parse --absolute-git-dir` prints, one per worktree, and that is the folder to delete to reset or uninstall. (#532)
 - Fixed: On Windows, a check that times out now kills its process tree, including a detached grandchild, through the shared helper. (#343)
 - Fixed: When a check times out and killing it then fails, verify reports the timeout instead of saying the command could not start. (#342)
