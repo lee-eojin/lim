@@ -90,7 +90,9 @@ Those two sets are JavaScript. [`evals/review-loop/detection-languages/`](../../
 |---|---|---|---|
 | claude-opus-5-5 | 18 of 18 | 0 of 6 | $1.35 |
 | claude-sonnet-5-5 | 18 of 18 | 0 of 6 | $0.49 |
-| claude-haiku-5-5 | 16 of 18 | 0 of 6 | $0.04, as reported by Claude Code |
+| claude-haiku-5-5 | 16 of 18 | 0 of 6 | $0.04 |
+
+Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 The runs are in [`2026-10-27-claude-opus-5-5-detection-languages.json`](../../evals/review-loop/results/2026-10-27-claude-opus-5-5-detection-languages.json), [`2026-10-27-sonnet-detection-languages.json`](../../evals/review-loop/results/2026-10-27-sonnet-detection-languages.json), and [`2026-10-27-haiku-detection-languages.json`](../../evals/review-loop/results/2026-10-27-haiku-detection-languages.json).
 

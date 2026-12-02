@@ -236,7 +236,9 @@ Ein Detection-Benchmark gibt dem Reviewer Änderungen in temporären Repositorie
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 von 36 | 0 von 18 | 30 von 30 | 0 von 18 | 3,11 $ |
 | claude-sonnet-5-5 | nicht ausgeführt | nicht ausgeführt | 29 von 30 | 0 von 18 | 1,14 $ |
-| claude-haiku-5-5 | nicht ausgeführt | nicht ausgeführt | 30 von 30 | 3 von 18 | 0,09 $, laut Claude Code |
+| claude-haiku-5-5 | nicht ausgeführt | nicht ausgeführt | 30 von 30 | 3 von 18 | 0,09 $ |
+
+Die Dollarbeträge sind Claude Codes Schätzung zum Listenpreis (`total_cost_usd`), keine separate Rechnung. Bei einem Claude-Abo wird der Lauf über das Kontingent Ihres Tarifs abgerechnet; ungefähr dieser Betrag wird nur berechnet, wenn `claude` mit einem API-Schlüssel läuft.
 
 Standardmäßig läuft der Reviewer mit dem Modell deiner Session. Opus fand jeden eingebauten Bug in beiden Sets, daher kann der Benchmark für Opus noch keinen Rückgang bei den gefundenen Bugs zeigen. Um zu sehen, ob er eine schlechtere `reviewer.md` überhaupt zeigt, führte Opus das schwierigere Set auch mit einer `reviewer.md` aus, die auf ihr Ausgabeformat gekürzt war: Es fand weiterhin 30 von 30, ergab 1 falsches P2 in 18 sauberen Läufen und meldete 83 Findings von P3 bis P5, wo der vollständige Reviewer 55 meldete. Bei Opus hängt das Finden dieser Bugs mehr vom Modell ab als von den Anweisungen, und eine schlechtere `reviewer.md` zeigt sich als Fehlalarme und Rauschen. 
 

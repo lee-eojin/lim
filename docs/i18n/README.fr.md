@@ -236,7 +236,9 @@ Un benchmark de détection donne au réviseur des modifications dans des dépôt
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 sur 36 | 0 sur 18 | 30 sur 30 | 0 sur 18 | 3,11 $ |
 | claude-sonnet-5-5 | non exécuté | non exécuté | 29 sur 30 | 0 sur 18 | 1,14 $ |
-| claude-haiku-5-5 | non exécuté | non exécuté | 30 sur 30 | 3 sur 18 | 0,09 $, selon Claude Code |
+| claude-haiku-5-5 | non exécuté | non exécuté | 30 sur 30 | 3 sur 18 | 0,09 $ |
+
+Les montants en dollars sont l'estimation au tarif liste rapportée par Claude Code (`total_cost_usd`), et non une facture séparée. Avec un abonnement Claude, l'exécution utilise le quota de votre formule ; vous n'êtes facturé d'environ ce montant que si `claude` s'exécute avec une clé API.
 
 Par défaut, le réviseur tourne avec le modèle de votre session. Opus a trouvé tous les bugs introduits dans les deux jeux, donc le benchmark ne peut pas encore montrer pour lui une baisse des bugs trouvés. Pour savoir s'il permet au moins de voir un `reviewer.md` moins bon, Opus a aussi exécuté le jeu difficile avec un `reviewer.md` réduit à son format de sortie : il a encore trouvé 30 sur 30, a donné 1 faux P2 sur 18 exécutions propres et a soulevé 83 constats de P3 à P5 là où le réviseur complet en soulevait 55. Pour Opus, trouver ces bugs dépend davantage du modèle que des instructions, et un `reviewer.md` moins bon se manifeste par des fausses alertes et du bruit. 
 

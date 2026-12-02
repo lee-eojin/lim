@@ -236,7 +236,9 @@ Un benchmark de detección le da al revisor cambios en repositorios temporales c
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 de 36 | 0 de 18 | 30 de 30 | 0 de 18 | 3,11 USD |
 | claude-sonnet-5-5 | no ejecutado | no ejecutado | 29 de 30 | 0 de 18 | 1,14 USD |
-| claude-haiku-5-5 | no ejecutado | no ejecutado | 30 de 30 | 3 de 18 | 0,09 USD, según informa Claude Code |
+| claude-haiku-5-5 | no ejecutado | no ejecutado | 30 de 30 | 3 de 18 | 0,09 USD |
+
+Las cantidades en dólares son la estimación a precio de lista que informa Claude Code (`total_cost_usd`), no una factura aparte. En una suscripción de Claude, la ejecución consume el uso de tu plan; solo se cobra aproximadamente esta cantidad si `claude` se ejecuta con una clave de API.
 
 Por defecto, el revisor usa el modelo de tu sesión. Opus encontró todos los bugs sembrados en ambos conjuntos, así que el benchmark todavía no puede mostrar en su caso una caída en los bugs encontrados. Para ver si llega a mostrar un `reviewer.md` peor, Opus también ejecutó el conjunto difícil con un `reviewer.md` reducido a su formato de salida: siguió encontrando 30 de 30, dio 1 P2 falso en 18 ejecuciones limpias y planteó 83 hallazgos de P3 a P5 donde el revisor completo planteó 55. En Opus, encontrar estos bugs depende más del modelo que de las instrucciones, y un `reviewer.md` peor se nota como falsas alarmas y ruido. 
 

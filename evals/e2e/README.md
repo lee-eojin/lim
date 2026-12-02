@@ -7,7 +7,7 @@ node evals/e2e/run-sessions.mjs                          # all five scenarios, o
 node evals/e2e/run-sessions.mjs --scenario failing-check --keep
 ```
 
-It uses your Claude account. One pass over the four original scenarios costs about $1.50 with `claude-opus-5-5`; `keep-finding` costs about $0.31 per session (three sessions totaled $0.93).
+It uses your Claude account. One pass over the four original scenarios reports about $1.50 with `claude-opus-5-5`; `keep-finding` reports about $0.31 per session (three sessions totaled $0.93). Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 ## Current status
 
@@ -48,7 +48,7 @@ Each expectation in the results file has `pass` and the evidence for it. `--keep
 
 ## Results (2026-10-27, `claude-opus-5-5`, Claude Code 2.1.311)
 
-Two sessions per scenario. Costs are Claude Code's list-price estimate (`total_cost_usd`).
+Two sessions per scenario. The amounts below use the same estimate.
 
 | Scenario | Run 1 | Run 2 | Cost per session |
 |---|---|---|---|

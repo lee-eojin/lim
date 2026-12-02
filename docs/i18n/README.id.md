@@ -236,7 +236,9 @@ Sebuah benchmark deteksi memberi reviewer perubahan di repository sementara yang
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 dari 36 | 0 dari 18 | 30 dari 30 | 0 dari 18 | $3,11 |
 | claude-sonnet-5-5 | tidak dijalankan | tidak dijalankan | 29 dari 30 | 0 dari 18 | $1,14 |
-| claude-haiku-5-5 | tidak dijalankan | tidak dijalankan | 30 dari 30 | 3 dari 18 | $0,09, menurut laporan Claude Code |
+| claude-haiku-5-5 | tidak dijalankan | tidak dijalankan | 30 dari 30 | 3 dari 18 | $0,09 |
+
+Angka dolar adalah perkiraan harga resmi yang dilaporkan Claude Code (`total_cost_usd`), bukan tagihan terpisah. Pada akun langganan Claude, jalan ini memakai kuota paket Anda; Anda dikenai biaya sekitar jumlah ini hanya jika `claude` berjalan dengan kunci API.
 
 Secara default, reviewer berjalan dengan model sesimu. Opus menemukan setiap bug yang ditanam di kedua set, jadi benchmark ini belum bisa menunjukkan penurunan jumlah bug yang ditemukan untuknya. Untuk melihat apakah benchmark ini memang bisa menunjukkan `reviewer.md` yang lebih buruk, Opus juga menjalankan set yang lebih sulit dengan `reviewer.md` yang dipangkas hingga tinggal format output-nya: Opus tetap menemukan 30 dari 30, menghasilkan 1 P2 palsu dari 18 eksekusi bersih, dan memunculkan 83 temuan P3 sampai P5, sementara reviewer lengkap memunculkan 55. Bagi Opus, menemukan bug-bug ini lebih bergantung pada model daripada pada instruksi, dan `reviewer.md` yang lebih buruk terlihat sebagai alarm palsu dan noise. 
 

@@ -234,7 +234,9 @@ A detection benchmark gives the reviewer changes in temporary repositories whose
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 of 36 | 0 of 18 | 30 of 30 | 0 of 18 | $3.11 |
 | claude-sonnet-5-5 | not run | not run | 29 of 30 | 0 of 18 | $1.14 |
-| claude-haiku-5-5 | not run | not run | 30 of 30 | 3 of 18 | $0.09, as reported by Claude Code |
+| claude-haiku-5-5 | not run | not run | 30 of 30 | 3 of 18 | $0.09 |
+
+Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 By default the reviewer runs on your session's model. Opus found every seeded bug in both sets, so the benchmark cannot yet show a drop in bugs found for it. To see whether it shows a worse `reviewer.md` at all, Opus also ran the harder set with a `reviewer.md` cut down to its output format: it still found 30 of 30, drew 1 false P2 in 18 clean runs, and raised 83 P3 to P5 findings where the full reviewer raised 55. For Opus, finding these bugs depends on the model more than on the instructions, and a worse `reviewer.md` shows up as false alarms and noise.
 
