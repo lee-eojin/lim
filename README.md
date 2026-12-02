@@ -226,7 +226,7 @@ The first five settings apply to one repository. Change one by typing the reques
 
 ## Measured
 
-[`evals/review-loop/behaviors.csv`](evals/review-loop/behaviors.csv) lists <!--total-->279 behaviors across six axes: do, tell, ask, silence, stop, and evidence. Unit tests in CI cover <!--tested-->273 of them, including runs against real temporary git repositories and the commit gate hook. The other <!--rest-->6 need a model run: asking about P3 to P5 once, keeping every step in the todo list with a reason for each skip, writing a regression test for each fixed P1 or P2, checking a finding again when you push back, recommending a rule for a kind of finding that keeps coming back, and reporting code added without a known cause. The last one has a fixture in [`evals/review-loop/fixtures/reviewer-rubric/`](evals/review-loop/fixtures/reviewer-rubric/), and the first has a manual run in [`evals/review-loop/manual-behaviors.md`](evals/review-loop/manual-behaviors.md).
+[`evals/review-loop/behaviors.csv`](evals/review-loop/behaviors.csv) lists <!--total-->280 behaviors across six axes: do, tell, ask, silence, stop, and evidence. Unit tests in CI cover <!--tested-->274 of them, including runs against real temporary git repositories and the commit gate hook. The other <!--rest-->6 need a model run: asking about P3 to P5 once, keeping every step in the todo list with a reason for each skip, writing a regression test for each fixed P1 or P2, checking a finding again when you push back, recommending a rule for a kind of finding that keeps coming back, and reporting code added without a known cause. The last one has a fixture in [`evals/review-loop/fixtures/reviewer-rubric/`](evals/review-loop/fixtures/reviewer-rubric/), and the first has a manual run in [`evals/review-loop/manual-behaviors.md`](evals/review-loop/manual-behaviors.md).
 
 A detection benchmark gives the reviewer changes in temporary repositories whose names do not say they are a test. [`evals/review-loop/detection/`](evals/review-loop/detection/) has 12 changes with one seeded bug each and 6 clean changes. [`evals/review-loop/detection-hard/`](evals/review-loop/detection-hard/) has 10 harder bugs, such as one you only see in a file the diff does not touch, one you see only by following four files, one inside a 183-line diff, a race between two searches, a buffer emptied before an async write reads it, and a lock left held on an error path, and 6 clean changes that look suspicious. Results with 3 runs per case, from 2026-10-25 for the regular set and 2026-10-26 for the harder set:
 
@@ -234,7 +234,9 @@ A detection benchmark gives the reviewer changes in temporary repositories whose
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 of 36 | 0 of 18 | 30 of 30 | 0 of 18 | $3.11 |
 | claude-sonnet-5-5 | not run | not run | 29 of 30 | 0 of 18 | $1.14 |
-| claude-haiku-5-5 | not run | not run | 30 of 30 | 3 of 18 | $0.09, as reported by Claude Code |
+| claude-haiku-5-5 | not run | not run | 30 of 30 | 3 of 18 | $0.09 |
+
+Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 By default the reviewer runs on your session's model. Opus found every seeded bug in both sets, so the benchmark cannot yet show a drop in bugs found for it. To see whether it shows a worse `reviewer.md` at all, Opus also ran the harder set with a `reviewer.md` cut down to its output format: it still found 30 of 30, drew 1 false P2 in 18 clean runs, and raised 83 P3 to P5 findings where the full reviewer raised 55. For Opus, finding these bugs depends on the model more than on the instructions, and a worse `reviewer.md` shows up as false alarms and noise.
 
@@ -360,7 +362,7 @@ review-loop works with the checks you already have. The better your `typecheck`,
 
 ## Roadmap
 
-- Model-level evals with `claude plugin eval` for the behaviors unit tests cannot cover, and a blind comparison of review quality and cost
+- Model-level evals beyond the headless Claude Code sessions in [`evals/e2e/`](evals/e2e/README.md): `claude plugin eval` once its sandbox lets review-loop start git, and a blind comparison of review quality and cost
 
 ## Contributing
 

@@ -74,6 +74,8 @@ Results with claude-opus-5-5 and Claude Code 2.1.316:
 | 2026-11-01 | script run alone, before break kinds were counted | both | 3 | 18 of 18 | 0 | 0 | $0.29 to $0.32 | 43 to 58 s |
 | 2026-11-03 | this version | both | 3 | 18 of 18 | 0 | 0 | $0.37 to $0.40 | 63 to 438 s |
 
+Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
+
 In the first run Claude chained the script after `ls`, the allow rule did not match, and every later `ledger.mjs` call was refused; it still worked out the right output from the code but left the runtime question open instead of claiming it. The skill now says to run the script alone, as verify's does.
 
 This version's numbers come from the files listed in [`evals/ledger/baseline-files.json`](../../evals/ledger/baseline-files.json) (`2026-11-03-claude-opus-5-5-rebaseline-1.json`, `2026-11-03-claude-opus-5-5-rebaseline-2.json`, and `2026-11-03-claude-opus-5-5-rebaseline-3.json`). Every question got the same verdict in all three runs, and the same verdict as on 2026-11-01. A run of both projects cost $0.75 to $0.77. Four of the six case runs took 63 to 82 s. Both case runs of the second run took 433 and 438 s for the usual cost ($0.38 and $0.37), and the Python package's run took the same 21 turns as its other two runs, so that time was waiting, not more work. The records do not say what for.
