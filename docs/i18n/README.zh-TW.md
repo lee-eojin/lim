@@ -228,7 +228,7 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 
 ## 測量結果
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) 列出了六個面向上的 <!--total-->280 個行為。六個面向是：執行（do）、告知（tell）、詢問（ask）、靜默（silence）、停止（stop）和證據（evidence）。CI 中的單元測試涵蓋其中 <!--tested-->274 個行為，包括在真實的暫存 git 儲存庫上執行的測試和針對提交關卡 hook 的測試。其餘 <!--rest-->6 個行為需要實際執行模型：對 P3 到 P5 只詢問一次、把每個步驟都留在待辦清單中並為每個略過的步驟寫下原因、為每個修正的 P1 和 P2 撰寫回歸測試、在你提出異議時重新查證發現項目、為反覆出現的同類發現項目建議設為規則、回報在原因不明時加入的程式碼。最後一個行為在 [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/) 中有一個 fixture，第一個行為在 [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md) 中有手動執行紀錄。
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) 列出了六個面向上的 <!--total-->281 個行為。六個面向是：執行（do）、告知（tell）、詢問（ask）、靜默（silence）、停止（stop）和證據（evidence）。CI 中的單元測試涵蓋其中 <!--tested-->275 個行為，包括在真實的暫存 git 儲存庫上執行的測試和針對提交關卡 hook 的測試。其餘 <!--rest-->6 個行為需要實際執行模型：對 P3 到 P5 只詢問一次、把每個步驟都留在待辦清單中並為每個略過的步驟寫下原因、為每個修正的 P1 和 P2 撰寫回歸測試、在你提出異議時重新查證發現項目、為反覆出現的同類發現項目建議設為規則、回報在原因不明時加入的程式碼。最後一個行為在 [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/) 中有一個 fixture，第一個行為在 [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md) 中有手動執行紀錄。
 
 偵測基準測試給審查者一些變更，這些變更放在名稱看不出是測試的暫存儲存庫中。[`evals/review-loop/detection/`](../../evals/review-loop/detection/) 中有 12 個各植入一個 bug 的變更和 6 個乾淨的變更。[`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/) 中有 10 個更難的 bug，以及 6 個看起來可疑的乾淨變更。這些更難的 bug 包括：只有查看 diff 沒有改動的檔案才能發現的 bug、只有順著四個檔案追下去才能發現的 bug、藏在 183 行 diff 中的 bug、兩次搜尋之間的競態、在非同步寫入讀取之前就被清空的緩衝區，以及在錯誤路徑上沒有釋放的鎖。結果如下，每個案例執行 3 次，一般組於 2026-10-25 執行，困難組於 2026-10-26 執行：
 
@@ -236,7 +236,9 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 個中 36 個 | 18 個中 0 個 | 30 個中 30 個 | 18 個中 0 個 | $3.11 |
 | claude-sonnet-5-5 | 未執行 | 未執行 | 30 個中 29 個 | 18 個中 0 個 | $1.14 |
-| claude-haiku-5-5 | 未執行 | 未執行 | 30 個中 30 個 | 18 個中 3 個 | $0.09（Claude Code 回報的數值） |
+| claude-haiku-5-5 | 未執行 | 未執行 | 30 個中 30 個 | 18 個中 3 個 | $0.09 |
+
+美元金額是 Claude Code 回報的標價換算估值（`total_cost_usd`），不是單獨的帳單。在 Claude 訂閱帳戶中，此次執行會計入方案用量；只有在 `claude` 使用 API 金鑰執行時，才會按大約這一金額計費。
 
 預設情況下，審查者使用你工作階段中的模型執行。Opus 在兩組案例中找出了所有植入的 bug，所以這個基準測試目前還無法顯示它找出的 bug 有所減少。為了看看這個基準測試到底能不能顯示出更差的 `reviewer.md`，Opus 還用一個刪減到只剩輸出格式的 `reviewer.md` 執行了困難組：它仍然找出了 30 個中的 30 個，在 18 次乾淨執行中誤報了 1 個 P2，並提出了 83 個 P3 到 P5 的發現項目，而完整的審查者提出的是 55 個。對 Opus 來說，能否找出這些 bug 更多取決於模型而不是指令，更差的 `reviewer.md` 會表現為誤報和雜訊。
 
@@ -362,7 +364,7 @@ review-loop 使用你已有的檢查。你的 `typecheck`、`lint` 和 `test` �
 
 ## 路線圖
 
-- 使用 `claude plugin eval` 進行模型層級的 eval，涵蓋單元測試無法涵蓋的行為，並對審查品質和成本做盲測比較
+- 超出 [`evals/e2e/`](../../evals/e2e/README.md) 中無頭 Claude Code 工作階段的模型層級 eval：在其沙箱允許 review-loop 啟動 git 後使用 `claude plugin eval`，並對審查品質和成本做盲測比較
 
 ## 參與貢獻
 

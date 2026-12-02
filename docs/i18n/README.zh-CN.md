@@ -228,7 +228,7 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 
 ## 测量结果
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) 列出了六个维度上的 <!--total-->280 个行为。六个维度是：执行（do）、告知（tell）、询问（ask）、静默（silence）、停止（stop）和证据（evidence）。CI 中的单元测试覆盖其中 <!--tested-->274 个行为，包括在真实的临时 git 仓库上运行的测试和针对提交门禁 hook 的测试。其余 <!--rest-->6 个行为需要实际运行模型：对 P3 到 P5 只询问一次、把每个步骤都留在待办清单中并为每个跳过的步骤写下原因、为每个修复的 P1 和 P2 编写回归测试、在你提出异议时重新核实发现项、为反复出现的同类发现项建议设为规则、报告在原因不明时添加的代码。最后一个行为在 [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/) 中有一个 fixture，第一个行为在 [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md) 中有手动运行记录。
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) 列出了六个维度上的 <!--total-->281 个行为。六个维度是：执行（do）、告知（tell）、询问（ask）、静默（silence）、停止（stop）和证据（evidence）。CI 中的单元测试覆盖其中 <!--tested-->275 个行为，包括在真实的临时 git 仓库上运行的测试和针对提交门禁 hook 的测试。其余 <!--rest-->6 个行为需要实际运行模型：对 P3 到 P5 只询问一次、把每个步骤都留在待办清单中并为每个跳过的步骤写下原因、为每个修复的 P1 和 P2 编写回归测试、在你提出异议时重新核实发现项、为反复出现的同类发现项建议设为规则、报告在原因不明时添加的代码。最后一个行为在 [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/) 中有一个 fixture，第一个行为在 [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md) 中有手动运行记录。
 
 检测基准测试给审查者一些改动，这些改动放在名称看不出是测试的临时仓库中。[`evals/review-loop/detection/`](../../evals/review-loop/detection/) 中有 12 个各植入一个 bug 的改动和 6 个干净的改动。[`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/) 中有 10 个更难的 bug，以及 6 个看起来可疑的干净改动。这些更难的 bug 包括：只有查看 diff 没有改动的文件才能发现的 bug、只有顺着四个文件追下去才能发现的 bug、藏在 183 行 diff 中的 bug、两次搜索之间的竞态、在异步写入读取之前就被清空的缓冲区，以及在错误路径上没有释放的锁。结果如下，每个用例运行 3 次，常规组于 2026-10-25 运行，困难组于 2026-10-26 运行：
 
@@ -236,7 +236,9 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 个中 36 个 | 18 个中 0 个 | 30 个中 30 个 | 18 个中 0 个 | $3.11 |
 | claude-sonnet-5-5 | 未运行 | 未运行 | 30 个中 29 个 | 18 个中 0 个 | $1.14 |
-| claude-haiku-5-5 | 未运行 | 未运行 | 30 个中 30 个 | 18 个中 3 个 | $0.09（Claude Code 报告的数值） |
+| claude-haiku-5-5 | 未运行 | 未运行 | 30 个中 30 个 | 18 个中 3 个 | $0.09 |
+
+美元金额是 Claude Code 报告的标价换算估值（`total_cost_usd`），不是单独的账单。在 Claude 订阅账户中，此次运行会计入套餐用量；只有在 `claude` 使用 API 密钥运行时，才会按大约这一金额计费。
 
 默认情况下，审查者使用你会话中的模型运行。Opus 在两组用例中找出了所有植入的 bug，所以这个基准测试目前还无法显示它找出的 bug 有所减少。为了看看这个基准测试到底能不能显示出更差的 `reviewer.md`，Opus 还用一个删减到只剩输出格式的 `reviewer.md` 运行了困难组：它仍然找出了 30 个中的 30 个，在 18 次干净运行中误报了 1 个 P2，并提出了 83 个 P3 到 P5 的发现项，而完整的审查者提出的是 55 个。对 Opus 来说，能否找出这些 bug 更多取决于模型而不是指令，更差的 `reviewer.md` 会表现为误报和噪声。
 
@@ -362,7 +364,7 @@ review-loop 使用你已有的检查。你的 `typecheck`、`lint` 和 `test` �
 
 ## 路线图
 
-- 使用 `claude plugin eval` 进行模型级 eval，覆盖单元测试无法覆盖的行为，并对审查质量和成本做盲测对比
+- 超出 [`evals/e2e/`](../../evals/e2e/README.md) 中无头 Claude Code 会话的模型级 eval：在其沙箱允许 review-loop 启动 git 后使用 `claude plugin eval`，并对审查质量和成本做盲测对比
 
 ## 参与贡献
 

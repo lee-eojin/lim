@@ -43,13 +43,15 @@ The skill's on-invoke cost is paid once per review. The reviewer's is paid once 
 | claude-opus-5-5 | regular | 2026-10-25 | 54 | 22,167 (16,962 to 31,428) | 16 | $0.042 | [opus, regular](../../evals/review-loop/results/2026-10-25-claude-opus-5-5-detection-3runs.json) |
 | claude-opus-5-5 | harder | 2026-10-26 | 48 | 31,593 (18,509 to 51,445) | 21 | $0.065 | [opus, harder](../../evals/review-loop/results/2026-10-26-claude-opus-5-5-detection-hard-3runs.json) |
 | claude-sonnet-5-5 | harder | 2026-10-26 | 48 | 24,541 (17,118 to 40,443) | 11 | $0.024 | [sonnet, harder](../../evals/review-loop/results/2026-10-26-claude-sonnet-5-5-detection-hard-3runs.json) |
-| claude-haiku-5-5 | harder | 2026-10-26 | 48 | 26,447 (18,452 to 47,137) | 13 | $0.002, as reported by Claude Code | [haiku, harder](../../evals/review-loop/results/2026-10-26-claude-haiku-5-5-detection-hard-3runs.json) |
+| claude-haiku-5-5 | harder | 2026-10-26 | 48 | 26,447 (18,452 to 47,137) | 13 | $0.002 | [haiku, harder](../../evals/review-loop/results/2026-10-26-claude-haiku-5-5-detection-hard-3runs.json) |
+
+Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 Most of those tokens are cache reads: on Opus, an average of about 19,000 per run in the regular set and 27,000 in the harder set. Cost per run is the file's total cost divided by its runs.
 
 So a review of a small change on Opus is about 6,000 tokens for the skill plus about 22,000 to 32,000 per round, for one to three rounds. Not measured here: the tokens Claude spends fixing findings and writing regression tests, and any reviewer run on a large diff. Your checks run on your machine and cost no tokens, but they cost time: up to 5 minutes per check and 9 minutes in total, in every folder together, each time they run. In a change that touches several subfolder projects, each project's checks count toward the same 9 minutes, and at most 4 projects run per round ([page 6](06-other-languages.md)).
 
-That is the price of a second reader that cannot see the first one's reasoning.
+That is the reported estimate for a second reader that cannot see the first one's reasoning.
 
 ## A cheaper reviewer
 
@@ -85,7 +87,7 @@ Which model to pick comes from the detection benchmark in the measured section o
 |---|---|---|---|
 | claude-opus-5-5 | 30 of 30 | 0 of 18 | $3.11 |
 | claude-sonnet-5-5 | 29 of 30 | 0 of 18 | $1.14 |
-| claude-haiku-5-5 | 30 of 30 | 3 of 18 | $0.09, as reported by Claude Code |
+| claude-haiku-5-5 | 30 of 30 | 3 of 18 | $0.09 |
 
 On the regular set, Opus found 36 of 36 with no false P1 or P2 in 18 clean runs. The other models were not run on it, and `fable` was not measured. On the harder set, Sonnet missed one bug and drew no false P1 or P2, at about 37% of Opus's cost, so it is the cheaper choice when you want the reviewer on a different model than the one that wrote the change. Haiku costs the least and found every bug, but it drew a false P1 or P2 in 3 of 18 clean runs. A false P1 or P2 is not free either: Claude tries to fix it, or you have to decide about it.
 

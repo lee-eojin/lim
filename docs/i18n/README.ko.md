@@ -228,7 +228,7 @@ Claude가 무언가를 고쳤다고 말할 때는 어떻게 아는지도 함께 
 
 ## 측정 결과
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv)에는 6개 축(do, tell, ask, silence, stop, evidence)에 걸친 <!--total-->280개 동작이 있습니다. CI의 단위 테스트가 그중 <!--tested-->274개를 다룹니다. 이 테스트에는 실제 임시 git 저장소에서 실행하는 테스트와 커밋 게이트 hook 테스트도 있습니다. 나머지 <!--rest-->6개는 모델 실행이 필요합니다. 그 <!--rest-->6개는 P3부터 P5까지를 한 번만 묻기, 모든 단계를 할 일 목록에 남기고 건너뛴 단계에 이유 적기, 수정한 P1과 P2마다 회귀 테스트 작성하기, 사용자가 반박하면 동의하기 전에 다시 확인하기, 같은 종류로 되풀이되는 지적 사항에 규칙 만들기 권하기, 원인을 모른 채 추가한 코드를 보고하기입니다. 마지막 동작의 fixture는 [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/)에 있고, 첫 동작은 [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md)에 수동 실행 기록이 있습니다.
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv)에는 6개 축(do, tell, ask, silence, stop, evidence)에 걸친 <!--total-->281개 동작이 있습니다. CI의 단위 테스트가 그중 <!--tested-->275개를 다룹니다. 이 테스트에는 실제 임시 git 저장소에서 실행하는 테스트와 커밋 게이트 hook 테스트도 있습니다. 나머지 <!--rest-->6개는 모델 실행이 필요합니다. 그 <!--rest-->6개는 P3부터 P5까지를 한 번만 묻기, 모든 단계를 할 일 목록에 남기고 건너뛴 단계에 이유 적기, 수정한 P1과 P2마다 회귀 테스트 작성하기, 사용자가 반박하면 동의하기 전에 다시 확인하기, 같은 종류로 되풀이되는 지적 사항에 규칙 만들기 권하기, 원인을 모른 채 추가한 코드를 보고하기입니다. 마지막 동작의 fixture는 [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/)에 있고, 첫 동작은 [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md)에 수동 실행 기록이 있습니다.
 
 탐지 벤치마크는 이름만 봐서는 테스트인지 알 수 없는 임시 저장소에 변경을 만들어 리뷰어에게 줍니다. [`evals/review-loop/detection/`](../../evals/review-loop/detection/)에는 버그를 하나씩 심은 변경 12개와 깨끗한 변경 6개가 있습니다. [`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/)에는 더 어려운 버그 10개와, 수상해 보이지만 깨끗한 변경 6개가 있습니다. 더 어려운 버그에는 diff가 건드리지 않은 파일을 봐야만 보이는 버그, 파일 네 개를 따라가야만 보이는 버그, 183줄짜리 diff 안에 있는 버그, 두 검색 사이의 경쟁 상태, 비동기 쓰기가 읽기 전에 비워지는 버퍼, 에러 경로에서 풀리지 않고 남은 락 같은 것이 있습니다. 케이스마다 3번씩, 기본 세트는 2026-10-25에, 어려운 세트는 2026-10-26에 실행한 결과입니다.
 
@@ -236,7 +236,9 @@ Claude가 무언가를 고쳤다고 말할 때는 어떻게 아는지도 함께 
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36개 중 36개 | 18개 중 0개 | 30개 중 30개 | 18개 중 0개 | $3.11 |
 | claude-sonnet-5-5 | 실행 안 함 | 실행 안 함 | 30개 중 29개 | 18개 중 0개 | $1.14 |
-| claude-haiku-5-5 | 실행 안 함 | 실행 안 함 | 30개 중 30개 | 18개 중 3개 | $0.09(Claude Code가 보고한 값) |
+| claude-haiku-5-5 | 실행 안 함 | 실행 안 함 | 30개 중 30개 | 18개 중 3개 | $0.09 |
+
+달러 금액은 Claude Code가 보고하는 정가 환산 추정치(`total_cost_usd`)이며, 별도의 청구서가 아닙니다. Claude 구독 계정에서는 이 실행이 요금제의 사용량에서 차감되고, 대략 이 금액이 청구되는 것은 `claude`가 API 키로 실행될 때뿐입니다.
 
 리뷰어는 기본적으로 사용자 세션의 모델로 실행됩니다. Opus는 두 세트에서 심은 버그를 모두 찾았기 때문에, 이 벤치마크는 아직 Opus가 찾는 버그가 줄어드는 것을 보여 주지 못합니다. 이 벤치마크가 더 나쁜 `reviewer.md`를 조금이라도 드러내는지 보려고, 출력 형식만 남기고 줄인 `reviewer.md`로도 Opus에게 어려운 세트를 실행시켰습니다. 그래도 30개 중 30개를 찾았고, 깨끗한 실행 18회에서 잘못된 P2가 1개 나왔으며, P3부터 P5까지의 지적 사항은 원래 리뷰어의 55개보다 많은 83개를 냈습니다. Opus에게 이 버그들을 찾는 일은 지시문보다 모델에 더 달려 있고, 더 나쁜 `reviewer.md`는 오탐과 잡음으로 드러납니다. 
 
@@ -362,7 +364,7 @@ review-loop는 이미 있는 검사를 그대로 씁니다. `typecheck`, `lint`,
 
 ## 로드맵
 
-- 단위 테스트로 다룰 수 없는 동작을 위한 `claude plugin eval` 기반 모델 수준 eval, 그리고 리뷰 품질과 비용의 블라인드 비교
+- [`evals/e2e/`](../../evals/e2e/README.md)의 헤드리스 Claude Code 세션을 넘어서는 모델 수준 eval: 샌드박스에서 review-loop가 git을 실행할 수 있게 된 뒤의 `claude plugin eval`, 그리고 리뷰 품질과 비용의 블라인드 비교
 
 ## 기여하기
 

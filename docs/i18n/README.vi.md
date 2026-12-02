@@ -228,7 +228,7 @@ Năm thiết lập đầu tiên áp dụng cho một repository. Để thay đ�
 
 ## Số đo
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) liệt kê <!--total-->280 hành vi trên sáu trục: do, tell, ask, silence, stop và evidence. Unit test trong CI bao phủ <!--tested-->274 hành vi trong số đó, bao gồm cả các lần chạy trên git repository tạm thời thật và hook commit gate. <!--rest-->6 hành vi còn lại cần một lần chạy với mô hình: hỏi về P3 đến P5 một lần, giữ mọi bước trong danh sách việc cần làm kèm lý do cho mỗi bước bị bỏ qua, viết regression test cho mỗi P1 hoặc P2 đã sửa, kiểm tra lại một phát hiện khi bạn phản bác, đề xuất một quy tắc cho loại phát hiện cứ lặp lại, và báo cáo code được thêm vào mà không rõ nguyên nhân. Hành vi cuối cùng có một fixture trong [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), và hành vi đầu tiên có một lần chạy thủ công trong [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) liệt kê <!--total-->281 hành vi trên sáu trục: do, tell, ask, silence, stop và evidence. Unit test trong CI bao phủ <!--tested-->275 hành vi trong số đó, bao gồm cả các lần chạy trên git repository tạm thời thật và hook commit gate. <!--rest-->6 hành vi còn lại cần một lần chạy với mô hình: hỏi về P3 đến P5 một lần, giữ mọi bước trong danh sách việc cần làm kèm lý do cho mỗi bước bị bỏ qua, viết regression test cho mỗi P1 hoặc P2 đã sửa, kiểm tra lại một phát hiện khi bạn phản bác, đề xuất một quy tắc cho loại phát hiện cứ lặp lại, và báo cáo code được thêm vào mà không rõ nguyên nhân. Hành vi cuối cùng có một fixture trong [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), và hành vi đầu tiên có một lần chạy thủ công trong [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
 
 Một benchmark phát hiện lỗi đưa cho reviewer các thay đổi trong các repository tạm thời có tên không cho biết đó là một bài test. [`evals/review-loop/detection/`](../../evals/review-loop/detection/) có 12 thay đổi, mỗi thay đổi được cài sẵn một bug, cùng 6 thay đổi sạch. [`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/) có 10 bug khó hơn, chẳng hạn một bug chỉ thấy được trong một file mà diff không chạm tới, một bug chỉ thấy được khi lần theo bốn file, một bug nằm trong một diff dài 183 dòng, một race giữa hai lần tìm kiếm, một buffer bị làm rỗng trước khi một thao tác ghi bất đồng bộ đọc nó, và một lock không được giải phóng trên một nhánh xử lý lỗi, cùng 6 thay đổi sạch trông có vẻ đáng ngờ. Kết quả với 3 lần chạy cho mỗi trường hợp, ngày 2026-10-25 cho bộ thường và ngày 2026-10-26 cho bộ khó hơn:
 
@@ -236,7 +236,9 @@ Một benchmark phát hiện lỗi đưa cho reviewer các thay đổi trong cá
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 trên 36 | 0 trên 18 | 30 trên 30 | 0 trên 18 | 3,11 USD |
 | claude-sonnet-5-5 | chưa chạy | chưa chạy | 29 trên 30 | 0 trên 18 | 1,14 USD |
-| claude-haiku-5-5 | chưa chạy | chưa chạy | 30 trên 30 | 3 trên 18 | 0,09 USD, theo báo cáo của Claude Code |
+| claude-haiku-5-5 | chưa chạy | chưa chạy | 30 trên 30 | 3 trên 18 | 0,09 USD |
+
+Các số tiền bằng đô la là ước tính theo giá niêm yết do Claude Code báo cáo (`total_cost_usd`), không phải một hóa đơn riêng. Với tài khoản đăng ký Claude, lần chạy này dùng dung lượng của gói; bạn chỉ bị tính khoảng số tiền này khi `claude` chạy bằng khóa API.
 
 Mặc định, reviewer chạy bằng model mà session của bạn đang dùng. Opus tìm thấy mọi bug được cài sẵn trong cả hai bộ, nên benchmark chưa thể cho thấy số bug tìm được giảm đi đối với nó. Để xem benchmark có cho thấy được một `reviewer.md` kém hơn hay không, Opus cũng chạy bộ khó hơn với một `reviewer.md` được cắt gọn chỉ còn định dạng đầu ra: nó vẫn tìm được 30 trên 30, tạo ra 1 P2 sai trong 18 lần chạy sạch, và nêu 83 phát hiện từ P3 đến P5, trong khi reviewer đầy đủ nêu 55. Với Opus, việc tìm ra các bug này phụ thuộc vào model nhiều hơn vào hướng dẫn, và một `reviewer.md` kém hơn lộ ra dưới dạng cảnh báo sai và nhiễu. 
 
@@ -362,7 +364,7 @@ review-loop làm việc với các check bạn đã có. Script `typecheck`, `li
 
 ## Lộ trình
 
-- Eval ở cấp mô hình với `claude plugin eval` cho các hành vi mà unit test không bao phủ được, và một phép so sánh mù về chất lượng và chi phí review
+- Eval ở cấp mô hình ngoài các phiên Claude Code headless trong [`evals/e2e/`](../../evals/e2e/README.md): `claude plugin eval` khi sandbox của nó cho phép review-loop chạy git, và một phép so sánh mù về chất lượng và chi phí review
 
 ## Đóng góp
 

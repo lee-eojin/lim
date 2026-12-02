@@ -228,7 +228,7 @@ Lima pengaturan pertama berlaku untuk satu repository. Untuk mengubahnya, ketik 
 
 ## Terukur
 
-[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) mencantumkan <!--total-->280 perilaku pada enam sumbu: do, tell, ask, silence, stop, dan evidence. Unit test di CI mencakup <!--tested-->274 di antaranya, termasuk eksekusi pada git repository sementara yang nyata dan pada hook commit gate. <!--rest-->6 perilaku lainnya membutuhkan eksekusi dengan model: bertanya tentang P3 sampai P5 satu kali, menyimpan setiap langkah di daftar tugas dengan alasan untuk setiap langkah yang dilewati, menulis regression test untuk setiap P1 atau P2 yang diperbaiki, memeriksa ulang sebuah temuan saat kamu membantahnya, merekomendasikan aturan untuk jenis temuan yang terus muncul kembali, dan melaporkan kode yang ditambahkan tanpa penyebab yang diketahui. Perilaku terakhir memiliki fixture di [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), dan perilaku pertama memiliki eksekusi manual di [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
+[`evals/review-loop/behaviors.csv`](../../evals/review-loop/behaviors.csv) mencantumkan <!--total-->281 perilaku pada enam sumbu: do, tell, ask, silence, stop, dan evidence. Unit test di CI mencakup <!--tested-->275 di antaranya, termasuk eksekusi pada git repository sementara yang nyata dan pada hook commit gate. <!--rest-->6 perilaku lainnya membutuhkan eksekusi dengan model: bertanya tentang P3 sampai P5 satu kali, menyimpan setiap langkah di daftar tugas dengan alasan untuk setiap langkah yang dilewati, menulis regression test untuk setiap P1 atau P2 yang diperbaiki, memeriksa ulang sebuah temuan saat kamu membantahnya, merekomendasikan aturan untuk jenis temuan yang terus muncul kembali, dan melaporkan kode yang ditambahkan tanpa penyebab yang diketahui. Perilaku terakhir memiliki fixture di [`evals/review-loop/fixtures/reviewer-rubric/`](../../evals/review-loop/fixtures/reviewer-rubric/), dan perilaku pertama memiliki eksekusi manual di [`evals/review-loop/manual-behaviors.md`](../../evals/review-loop/manual-behaviors.md).
 
 Sebuah benchmark deteksi memberi reviewer perubahan di repository sementara yang namanya tidak menunjukkan bahwa itu adalah sebuah test. [`evals/review-loop/detection/`](../../evals/review-loop/detection/) berisi 12 perubahan yang masing-masing berisi satu bug yang sengaja ditanam dan 6 perubahan yang bersih. [`evals/review-loop/detection-hard/`](../../evals/review-loop/detection-hard/) berisi 10 bug yang lebih sulit, misalnya bug yang hanya terlihat di file yang tidak disentuh diff, bug yang hanya terlihat dengan menelusuri empat file, bug di dalam diff sepanjang 183 baris, race antara dua pencarian, buffer yang dikosongkan sebelum sebuah penulisan async membacanya, dan lock yang tidak dilepas di jalur error, serta 6 perubahan bersih yang terlihat mencurigakan. Hasil dengan 3 eksekusi per kasus, pada 2026-10-25 untuk set reguler dan 2026-10-26 untuk set lebih sulit:
 
@@ -236,7 +236,9 @@ Sebuah benchmark deteksi memberi reviewer perubahan di repository sementara yang
 |---|---|---|---|---|---|
 | claude-opus-5-5 | 36 dari 36 | 0 dari 18 | 30 dari 30 | 0 dari 18 | $3,11 |
 | claude-sonnet-5-5 | tidak dijalankan | tidak dijalankan | 29 dari 30 | 0 dari 18 | $1,14 |
-| claude-haiku-5-5 | tidak dijalankan | tidak dijalankan | 30 dari 30 | 3 dari 18 | $0,09, menurut laporan Claude Code |
+| claude-haiku-5-5 | tidak dijalankan | tidak dijalankan | 30 dari 30 | 3 dari 18 | $0,09 |
+
+Angka dolar adalah perkiraan harga resmi yang dilaporkan Claude Code (`total_cost_usd`), bukan tagihan terpisah. Pada akun langganan Claude, jalan ini memakai kuota paket Anda; Anda dikenai biaya sekitar jumlah ini hanya jika `claude` berjalan dengan kunci API.
 
 Secara default, reviewer berjalan dengan model sesimu. Opus menemukan setiap bug yang ditanam di kedua set, jadi benchmark ini belum bisa menunjukkan penurunan jumlah bug yang ditemukan untuknya. Untuk melihat apakah benchmark ini memang bisa menunjukkan `reviewer.md` yang lebih buruk, Opus juga menjalankan set yang lebih sulit dengan `reviewer.md` yang dipangkas hingga tinggal format output-nya: Opus tetap menemukan 30 dari 30, menghasilkan 1 P2 palsu dari 18 eksekusi bersih, dan memunculkan 83 temuan P3 sampai P5, sementara reviewer lengkap memunculkan 55. Bagi Opus, menemukan bug-bug ini lebih bergantung pada model daripada pada instruksi, dan `reviewer.md` yang lebih buruk terlihat sebagai alarm palsu dan noise. 
 
@@ -362,7 +364,7 @@ review-loop bekerja dengan pemeriksaan yang sudah kamu punya. Semakin baik scrip
 
 ## Roadmap
 
-- Eval tingkat model dengan `claude plugin eval` untuk perilaku yang tidak dapat dicakup oleh unit test, serta perbandingan buta atas kualitas dan biaya review
+- Eval tingkat model di luar sesi Claude Code headless di [`evals/e2e/`](../../evals/e2e/README.md): `claude plugin eval` setelah sandbox-nya mengizinkan review-loop menjalankan git, serta perbandingan buta atas kualitas dan biaya review
 
 ## Berkontribusi
 

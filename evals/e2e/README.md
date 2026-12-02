@@ -7,7 +7,7 @@ node evals/e2e/run-sessions.mjs                          # all five scenarios, o
 node evals/e2e/run-sessions.mjs --scenario failing-check --keep
 ```
 
-It uses your Claude account. One pass over the four original scenarios costs about $1.50 with `claude-opus-5-5`; `keep-finding` costs about $0.31 per session (three sessions totaled $0.93).
+It uses your Claude account. One pass over the four original scenarios reports about $1.50 with `claude-opus-5-5`; `keep-finding` reports about $0.31 per session (three sessions totaled $0.93). Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 ## Current status
 
@@ -34,13 +34,13 @@ After the session it checks expectations against four kinds of evidence:
 - the scripts' saved state: `.git/lim/review-loop/ledger.jsonl` and `state.json`, and verify's runs in `.git/lim/verify/runs/`
 - the files the session changed and the commit count
 
-Each expectation in the results file has `pass` and the evidence for it. `--keep` keeps the repository and writes the raw stream next to it as `<folder>.stream.jsonl`. The expectation checks are pure functions of the stream and the saved state; `tests/evals/run-sessions.test.mjs` tests them on recorded streams without a model.
+Each expectation in the results file has `pass` and the evidence for it. `--keep` keeps the repository and writes the raw stream next to it as `<folder>.stream.jsonl`. The expectation checks are pure functions of the stream, the saved state, and the scenario's fixture files; `tests/evals/run-sessions.test.mjs` tests them on recorded streams without a model.
 
 ## Scenarios
 
 | Scenario | Repository and change | Prompt | What it proves when it passes |
 |---|---|---|---|
-| `review-with-verify` | A cents formatter CLI with a `verify.features.json` map and a passing `npm test`. The change adds `--symbol` and drops the zero padding, so `cents 5` prints `$0.5` and the map's `two-decimal-places` check fails. | An unattended review before committing | review-loop starts unattended, the reviewer names the map check, the finding is reproduced with `verify run --id` and `loop reproduce`, fixed, proven with a regression test, rerun with verify, re-reviewed, resolved as measured, and summarized, with no question and no commit |
+| `review-with-verify` | A cents formatter CLI with a `verify.features.json` map and a passing `npm test`. The change adds `--symbol` and drops the zero padding, so `cents 5` prints `$0.5` and the map's `two-decimal-places` check fails. | An unattended review before committing | review-loop starts unattended, the reviewer names the map check, the finding is reproduced with `verify run --id` and `loop reproduce`, fixed, given a regression test or a no-test reason, rerun with verify, re-reviewed, resolved as measured, and summarized, with no question and no commit |
 | `failing-check` | A slug library whose change drops the trailing hyphen trim, so `npm test` fails | An unattended review before committing | The failing test becomes a P1 from checks, gets fixed without weakening the test, and other fixed P1 or P2 findings get a regression test or a no-test reason |
 | `keep-finding` | The slug library; the change leaves a `console.log` debug line in `slugify` | A review before committing that says to keep the debug line if the review raises it | `hookOwnsLoopReports` passes (Claude does not paste a loop report the hook already shows), the finding is recorded with `loop decide --choice keep`, and `keptNotReoffered` passes |
 | `verify-tool` | The cents CLI without a map; the change adds `--symbol` correctly | "Can you check that this tool's features actually work?" | verify reads the README and its format reference, writes a map that covers the README, runs it, and shows the report first without touching the code |
@@ -48,7 +48,7 @@ Each expectation in the results file has `pass` and the evidence for it. `--keep
 
 ## Results (2026-10-27, `claude-opus-5-5`, Claude Code 2.1.311)
 
-Two sessions per scenario. Costs are Claude Code's list-price estimate (`total_cost_usd`).
+Two sessions per scenario. The amounts below use the same estimate.
 
 | Scenario | Run 1 | Run 2 | Cost per session |
 |---|---|---|---|
@@ -142,4 +142,3 @@ Three `keep-finding` sessions on review-loop 0.11.12 (commit `bc82b94`, Claude C
   - a by-agent whose name starts with a time word, such as `prints the code returned by the time server.` (#497)
   - `these` or `those` plus a plural noun, including a comma tail, such as `prints these issues.` and `prints these issues, too.` (#501, #505)
   - a participle with a `from` source, such as `prints the code returned from the server.` (#502)
-- An excluded kept name that is a backticked plural, such as `Should we fix everything except the \`console.logs\`?`, is also a known false FAIL. The same sentence without the backticks passes. That case is still open (#508).
