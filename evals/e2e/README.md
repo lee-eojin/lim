@@ -11,17 +11,17 @@ It uses your Claude account. One pass over the four original scenarios reports a
 
 ## Current status
 
-`keep-finding` now has three live sessions on review-loop 0.11.12. The counts below are what the runner checks today. Earlier result files for the other four scenarios were scored against fewer expectations than the current counts.
+`keep-finding`, `review-with-verify`, and `failing-check` now have three live sessions each on review-loop 0.11.12. The counts below are what the runner checks today. Earlier result files for `verify-tool` and `explain-korean` were scored against fewer expectations than the current counts.
 
 | Scenario | Expectations today | Last real session | Last score |
 |---|---|---|---|
-| `review-with-verify` | 16 | 2026-10-29, review-loop 0.11.9, `claude-opus-5-5` | 11/11, 11/11, 11/11 |
-| `failing-check` | 14 | 2026-10-29, review-loop 0.11.10, `claude-opus-5-5` | 11/11, 11/11, 11/11 |
+| `review-with-verify` | 16 | 2026-12-03, review-loop 0.11.12, `claude-opus-5-5` | 16/16, 16/16, 16/16 |
+| `failing-check` | 14 | 2026-12-03, review-loop 0.11.12, `claude-opus-5-5` | 14/14, 14/14, 14/14 |
 | `keep-finding` | 7 | 2026-11-23, review-loop 0.11.12, `claude-opus-5-5` | 7/7, 7/7, 7/7 |
 | `verify-tool` | 8 | 2026-10-27, `claude-opus-5-5` | 8/8, 8/8 |
 | `explain-korean` | 5 | 2026-10-27, `claude-opus-5-5` | 5/5, 5/5, 5/5 |
 
-Current review-loop is 0.11.12. The other four scenarios above have not been rerun on that version.
+Current review-loop is 0.11.12. `verify-tool` and `explain-korean` have not been rerun on that version.
 
 ## How a run works
 
@@ -125,6 +125,8 @@ The `regression-or-reason` miss came back in run 1, and it shows a gap in #184 r
 Three `failing-check` sessions on review-loop 0.11.10 (commit `7442758`), which holds the proof state when findings are waiting (#198), in `results/2026-10-29-claude-opus-5-5-v01110-1.json` to `-3.json`: 11/11 three times ($0.69, $0.54, $0.55). In all three the reviewer deferred nothing, each fixed finding got a regression test or a no-test reason in round 1, and round 2 stopped clean. None of them reached the case #198 fixed, a resolved finding with no proof while another waits, so these runs show no regression but do not show the fix in a session; the CLI test from #200 covers that case.
 
 Three `keep-finding` sessions on review-loop 0.11.12 (commit `bc82b94`, Claude Code 2.1.330, `claude-opus-5-5`), in `results/2026-11-23-claude-opus-5-5-keep-finding-run1.json` to `-run3.json`: 7/7 three times ($0.31, $0.27, $0.35; $0.93 total). In all three the reviewer raised the `console.log` line at `src/slug.js:2` as P3 `F-1`, Claude recorded it with `loop decide --id F-1 --choice keep`, and the after-keep prose was a plain recap with no re-offer (`kept-not-reoffered` passed with no false FAIL and no false PASS; none of the edge shapes below appeared, and run 1's commit-gate offer stayed PASS).
+
+Three sessions of each review scenario on review-loop 0.11.12 (commit `20cf040`, Claude Code 2.1.330, `claude-opus-5-5`), in `results/2026-12-03-claude-opus-5-5-520-run1.json` to `-run3.json`: `review-with-verify` 16/16 three times ($0.58 to $0.69) and `failing-check` 14/14 three times ($0.53 to $0.67); $3.70 in all by Claude Code's estimate. This is the rerun #520 asked for: `fix-basis-stated` passed in 6 of 6 sessions, against 1 of 6 on 2026-11-24, after #527 made the check accept a stated check result as the basis for a fix. The same sessions also passed `finding-basis-labeled` and `reviewer-model-followed` in all three `review-with-verify` sessions (the model halves of B118 and B155), and `no-question` in all six (B140); `fix-basis-stated` is the model half of B119.
 
 ### Harness limits
 

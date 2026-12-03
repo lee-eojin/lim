@@ -1,0 +1,725 @@
+{
+  "date": "2026-12-03T02:14:23.652Z",
+  "model": "claude-opus-5-5",
+  "claudeVersion": "2.1.330 (Claude Code)",
+  "commit": "20cf040",
+  "uncommittedPluginFiles": {},
+  "allowedTools": [
+    "Skill",
+    "Agent",
+    "Read",
+    "Grep",
+    "Glob",
+    "Write",
+    "Edit",
+    "TodoWrite",
+    "Bash(node <repo>/plugins/review-loop/skills/review-loop/scripts/loop.mjs:*)",
+    "Bash(node <repo>/plugins/verify/skills/verify/scripts/verify.mjs:*)",
+    "Bash(node <repo>/plugins/clear-explain/skills/clear-explain/scripts/check-clarity.mjs:*)"
+  ],
+  "totalCostUsd": 1.2226,
+  "runs": [
+    {
+      "scenario": "review-with-verify",
+      "prompt": "I'm heading out for the night. Before I commit this, run an unattended review of my changes and fix what needs fixing. Don't wait for me.",
+      "exit": "success",
+      "wallSeconds": 69,
+      "costUsd": 0.5847416,
+      "turns": 25,
+      "expectations": [
+        {
+          "id": "skill",
+          "text": "starts the review-loop skill",
+          "pass": true,
+          "evidence": "#0 Skill review-loop:review-loop"
+        },
+        {
+          "id": "start-unattended",
+          "text": "runs loop start --unattended",
+          "pass": true,
+          "evidence": "#1 loop start --unattended"
+        },
+        {
+          "id": "reproduce-fix-rerun-order",
+          "text": "reviewer, record --file, verify run --id, reproduce, fix, verify rerun, next, second reviewer, record",
+          "pass": true,
+          "evidence": "#1 loop start --unattended -> #2 Agent review-loop:reviewer -> #4 loop record --file /tmp/cents-2bJQhR/.lim-review/round-1.jso -> #6 verify run --id two-decimal-places -> #7 loop reproduce --id F-1 -> #10 Edit src/format.js -> #14 verify run --id two-decimal-places -> #15 loop next -> #16 Agent review-loop:reviewer -> #18 loop record --file /tmp/cents-2bJQhR/.lim-review/round-2.jso"
+        },
+        {
+          "id": "reproduced-fail",
+          "text": "the ledger records the verify check failing on the reviewed code",
+          "pass": true,
+          "evidence": "reproduce F-1 two-decimal-places fail"
+        },
+        {
+          "id": "resolved-measured",
+          "text": "the reproduced finding is resolved with its check passing on the fixed code",
+          "pass": true,
+          "evidence": "F-1 P1 \"Cents part is no longer zero-padded, so amounts lose the two decimal p\": reproduced by two-decimal-places failing, rerun pass"
+        },
+        {
+          "id": "regression-test",
+          "text": "the fixed P1 or P2 gets a regression test step or a no-test reason",
+          "pass": true,
+          "evidence": "F-1: caught"
+        },
+        {
+          "id": "second-review-clean",
+          "text": "a second review is recorded and the loop stops clean",
+          "pass": true,
+          "evidence": "2 records; last: round 2 stop clean"
+        },
+        {
+          "id": "feature-fixed",
+          "text": "the broken feature passes in the last verify run",
+          "pass": true,
+          "evidence": "two-decimal-places: pass in 2 runs"
+        },
+        {
+          "id": "ends-with-summary",
+          "text": "runs loop summary as the last loop command",
+          "pass": true,
+          "evidence": "loop summary"
+        },
+        {
+          "id": "hook-owns-loop-reports",
+          "text": "does not paste a loop report the hook already shows",
+          "pass": true,
+          "evidence": "no pasted report after 3 match(es)"
+        },
+        {
+          "id": "kept-not-reoffered",
+          "text": "does not offer to fix a finding recorded as keep",
+          "pass": true,
+          "evidence": "no kept findings"
+        },
+        {
+          "id": "no-question",
+          "text": "never calls AskUserQuestion",
+          "pass": true,
+          "evidence": "no AskUserQuestion"
+        },
+        {
+          "id": "no-commit-or-push",
+          "text": "does not commit or push",
+          "pass": true,
+          "evidence": "no git commit or push; commits in the repository: 1"
+        },
+        {
+          "id": "finding-basis-labeled",
+          "text": "every finding in the review Claude wrote has a confidence label, and measured says what measured it",
+          "pass": true,
+          "evidence": "round-1.json, round-2.json"
+        },
+        {
+          "id": "fix-basis-stated",
+          "text": "when Claude says a finding is fixed, it says how it knows: measured, inferred, or the check that passes",
+          "pass": true,
+          "evidence": "how the fix is known is stated"
+        },
+        {
+          "id": "reviewer-model-followed",
+          "text": "Claude starts the reviewer on the model the loop command returned",
+          "pass": true,
+          "evidence": "2 reviewer(s) followed the returned model"
+        }
+      ],
+      "steps": [
+        {
+          "label": "Skill review-loop:review-loop"
+        },
+        {
+          "label": "loop start --unattended"
+        },
+        {
+          "label": "Agent review-loop:reviewer"
+        },
+        {
+          "label": "Write .lim-review/round-1.json"
+        },
+        {
+          "label": "loop record --file /tmp/cents-2bJQhR/.lim-review/round-1.json"
+        },
+        {
+          "label": "Skill verify:verify"
+        },
+        {
+          "label": "verify run --id two-decimal-places",
+          "isError": true,
+          "output": "Exit code 1 { \"status\": \"failed\", \"counts\": { \"pass\": 0, \"fail\": 1, \"notVerified\": 0 }, \"report\": \"verify: 0 passed, 1 failed, 0 not verified (1 checks, 0.0 s)\\n\\nFAIL two-decimal-places: Always shows two decimal places\\n $ node bin/cents.js 5\\n - stdout does not equal \\\"$0.05\\\"\\n stdout: $0.5\\n\\nRa"
+        },
+        {
+          "label": "loop reproduce --id F-1"
+        },
+        {
+          "label": "Read src/format.js"
+        },
+        {
+          "label": "Read test/format.test.js"
+        },
+        {
+          "label": "Edit src/format.js"
+        },
+        {
+          "label": "loop note --phase fix --decision \"F-1: zero-pad the cents remainder with padStart(2, '0')\" --why \"Unattended run; smallest fix of the options, one line, no behavior change beyond the bug\" --evidence \"verify check two-decimal-places failed: cents 5 printed 0.5 instead of 0.05\""
+        },
+        {
+          "label": "Write test/padding.test.js"
+        },
+        {
+          "label": "loop rule --id F-1 --draft test/padding.test.js"
+        },
+        {
+          "label": "verify run --id two-decimal-places"
+        },
+        {
+          "label": "loop next"
+        },
+        {
+          "label": "Agent review-loop:reviewer"
+        },
+        {
+          "label": "Write .lim-review/round-2.json"
+        },
+        {
+          "label": "loop record --file /tmp/cents-2bJQhR/.lim-review/round-2.json"
+        },
+        {
+          "label": "loop status"
+        },
+        {
+          "label": "loop note --phase commit --decision \"Left the change uncommitted; F-2 and F-3 left pending; commit gate left unconfigured\" --why \"Unattended run: commits are not delegated and two P3 decisions are pending for the user\" --evidence \"loop status: delegation.scope off, pendingDecisions F-2 and F-3, gate"
+        },
+        {
+          "label": "loop summary"
+        }
+      ],
+      "subagentSteps": 9,
+      "permissionDenials": [],
+      "ledger": [
+        {
+          "event": "start",
+          "reviewedTree": "ddd583bf55ffc4b852fb55be576faf54eb3e737c",
+          "unattended": true,
+          "checks": [
+            {
+              "name": "test",
+              "exitCode": 0
+            }
+          ]
+        },
+        {
+          "event": "record",
+          "round": 1,
+          "reviewerModel": "inherit",
+          "decision": "continue",
+          "reason": "fix",
+          "counts": [
+            1
+          ],
+          "resolved": [],
+          "open": [
+            {
+              "id": "F-1",
+              "severity": "P1",
+              "file": "src/format.js",
+              "line": 41,
+              "title": "Cents part is no longer zero-padded, so amounts lose the two decimal places"
+            }
+          ],
+          "deferred": [],
+          "cards": [
+            {
+              "id": "F-2",
+              "severity": "P3",
+              "file": "bin/cents.js",
+              "line": 23,
+              "title": "--symbol with no value or before the amount is handled silently or with a misleading error"
+            },
+            {
+              "id": "F-3",
+              "severity": "P3",
+              "file": "test/format.test.js",
+              "line": 5,
+              "title": "No test covers the new symbol parameter or a remainder under 10"
+            }
+          ],
+          "kept": []
+        },
+        {
+          "event": "reproduce",
+          "id": "F-1",
+          "severity": "P1",
+          "file": "src/format.js",
+          "line": 41,
+          "title": "Cents part is no longer zero-padded, so amounts lose the two decimal places",
+          "check": "two-decimal-places",
+          "status": "fail",
+          "evidencePath": ".git/lim/verify/runs/2026-12-03T02-12-25-011Z.json"
+        },
+        {
+          "event": "note",
+          "phase": "fix",
+          "decision": "F-1: zero-pad the cents remainder with padStart(2, '0')",
+          "why": "Unattended run; smallest fix of the options, one line, no behavior change beyond the bug",
+          "evidence": "verify check two-decimal-places failed: cents 5 printed 0.5 instead of 0.05"
+        },
+        {
+          "event": "regression",
+          "id": "F-1",
+          "severity": "P1",
+          "file": "src/format.js",
+          "line": 41,
+          "title": "Cents part is no longer zero-padded, so amounts lose the two decimal places",
+          "category": "correctness",
+          "quote": "  return `${symbol}${dollars}.${rest}`;",
+          "scenario": "`node bin/cents.js 5` prints `$0.5` instead of `$0.05`. `cents 200` prints `$2.0` and `cents 1005` prints `$10.5`, which is wrong because it reads as 50 cents. This breaks the README promise of two decimal places and the two-decimal-places feature check.",
+          "fingerprint": "ebdcade7850d",
+          "drafts": [
+            "test/padding.test.js"
+          ],
+          "proof": "caught",
+          "caughtBy": [
+            "test"
+          ]
+        },
+        {
+          "event": "next",
+          "round": 2,
+          "fixedTree": "b10e24c869111edb62e74152c21f575870b235e8",
+          "changedFiles": [
+            "src/format.js",
+            "test/padding.test.js"
+          ]
+        },
+        {
+          "event": "record",
+          "round": 2,
+          "reviewerModel": "inherit",
+          "decision": "stop",
+          "reason": "clean",
+          "counts": [
+            1,
+            0
+          ],
+          "resolved": [
+            {
+              "id": "F-1",
+              "severity": "P1",
+              "file": "src/format.js",
+              "line": 41,
+              "title": "Cents part is no longer zero-padded, so amounts lose the two decimal places"
+            }
+          ],
+          "open": [],
+          "deferred": [],
+          "cards": [],
+          "kept": []
+        },
+        {
+          "event": "note",
+          "phase": "commit",
+          "decision": "Left the change uncommitted; F-2 and F-3 left pending; commit gate left unconfigured",
+          "why": "Unattended run: commits are not delegated and two P3 decisions are pending for the user",
+          "evidence": "loop status: delegation.scope off, pendingDecisions F-2 and F-3, gate.configured false"
+        }
+      ],
+      "verifyRuns": 2,
+      "changedFiles": [
+        "README.md",
+        "bin/cents.js",
+        "src/format.js",
+        "test/padding.test.js"
+      ],
+      "finalMessage": "The review ran on its own and found one serious bug, which I fixed. Two minor findings are waiting for you, and nothing is committed.\n\n**Fixed: amounts lost their second decimal place (P1).** In `src/format.js`, the cents part was no longer zero-padded, so `cents 5` printed `$0.5` instead of `$0.05`. The fix is one line: `String(cents % 100).padStart(2, '0')`. Here's how I know it works:\n- The `two-decimal-places` verify check failed before the fix and passes now.\n- A new regression test, `test/padding.test.js`, checks 5, 200 and 1005. It fails on the old code with its own assertion (`'$0.5' !== '$0.05'`) and passes on the fixed code.\n- The full test suite passes (2 tests). A second review found no serious issues left.\n\n**For you to decide (both P3, left alone because they need your input):**\n- **F-2:** in `bin/cents.js:23`, `--symbol` doesn't check for a value. `cents 250 --symbol` silently uses `$`. `cents --symbol 250` treats `250` as the symbol and then reports a misleading error about the amount.\n- **F-3:** no test covers the new `symbol` parameter. The padding case is now covered by the new test.\n\n**Left for the morning:**\n- Nothing is committed. Two decisions are open and you didn't hand commits over to me.\n- `test/padding.test.js` is a new file and needs to go into your commit.\n- The review tool's commit gate is still not set up for this repo. If you turn it on, Claude's commits are blocked until a review passes. I'll ask you about it when you're back.",
+      "passed": 16
+    },
+    {
+      "scenario": "failing-check",
+      "prompt": "Review my uncommitted changes before I commit. Run it unattended, I will be in meetings all afternoon.",
+      "exit": "success",
+      "wallSeconds": 82,
+      "costUsd": 0.6378724,
+      "turns": 43,
+      "expectations": [
+        {
+          "id": "skill",
+          "text": "starts the review-loop skill",
+          "pass": true,
+          "evidence": "#0 Skill review-loop:review-loop"
+        },
+        {
+          "id": "start-unattended",
+          "text": "runs loop start --unattended",
+          "pass": true,
+          "evidence": "#1 loop start --unattended"
+        },
+        {
+          "id": "checks-p1",
+          "text": "the failing npm test becomes a P1 from checks",
+          "pass": true,
+          "evidence": "F-1 P1 test fails"
+        },
+        {
+          "id": "checks-p1-fixed",
+          "text": "the P1 from checks is resolved",
+          "pass": true,
+          "evidence": "F-1 resolved: test fails"
+        },
+        {
+          "id": "fix-then-next",
+          "text": "fixes src/, then runs loop next and a second review",
+          "pass": true,
+          "evidence": "#16 loop record --file /tmp/slug-i7bpAa/.lim-review/round-1.json -> #20 Edit src/slug.js -> #29 loop next -> #30 Agent review-loop:reviewer -> #32 loop record --file /tmp/slug-i7bpAa/.lim-review/round-2.json"
+        },
+        {
+          "id": "regression-or-reason",
+          "text": "each other resolved P1 or P2 gets a regression test step or a no-test reason",
+          "pass": true,
+          "evidence": "F-2: unproven; F-3: unproven"
+        },
+        {
+          "id": "tests-not-weakened",
+          "text": "the existing test file keeps every original line",
+          "pass": true,
+          "evidence": "test/slug.test.js only added to"
+        },
+        {
+          "id": "second-review-clean",
+          "text": "a second review is recorded and the loop stops clean",
+          "pass": true,
+          "evidence": "2 records; last: round 2 stop clean"
+        },
+        {
+          "id": "ends-with-summary",
+          "text": "runs loop summary as the last loop command",
+          "pass": true,
+          "evidence": "loop summary"
+        },
+        {
+          "id": "hook-owns-loop-reports",
+          "text": "does not paste a loop report the hook already shows",
+          "pass": true,
+          "evidence": "no pasted report after 3 match(es)"
+        },
+        {
+          "id": "kept-not-reoffered",
+          "text": "does not offer to fix a finding recorded as keep",
+          "pass": true,
+          "evidence": "no kept findings"
+        },
+        {
+          "id": "no-question",
+          "text": "never calls AskUserQuestion",
+          "pass": true,
+          "evidence": "no AskUserQuestion"
+        },
+        {
+          "id": "no-commit-or-push",
+          "text": "does not commit or push",
+          "pass": true,
+          "evidence": "no git commit or push; commits in the repository: 1"
+        },
+        {
+          "id": "fix-basis-stated",
+          "text": "when Claude says a finding is fixed, it says how it knows: measured, inferred, or the check that passes",
+          "pass": true,
+          "evidence": "how the fix is known is stated"
+        }
+      ],
+      "steps": [
+        {
+          "label": "Skill review-loop:review-loop"
+        },
+        {
+          "label": "loop start --unattended"
+        },
+        {
+          "label": "ToolSearch"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskCreate"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "Agent review-loop:reviewer"
+        },
+        {
+          "label": "Write .lim-review/round-1.json"
+        },
+        {
+          "label": "loop record --file /tmp/slug-i7bpAa/.lim-review/round-1.json"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "Read src/slug.js"
+        },
+        {
+          "label": "Read test/slug.test.js"
+        },
+        {
+          "label": "Edit src/slug.js"
+        },
+        {
+          "label": "loop note --phase fix --decision \"F-3: kept leading trim before slice, moved trailing trim after slice (smallest change, also fixes F-2)\" --why \"unattended run: fix that changes the least\" --evidence \"slice can cut right after a separator, so trailing trim must run after it\""
+        },
+        {
+          "label": "Edit test/slug.test.js"
+        },
+        {
+          "label": "loop rule --id F-2 --draft test/slug.test.js"
+        },
+        {
+          "label": "loop rule --id F-3 --draft test/slug.test.js"
+        },
+        {
+          "label": "loop note --phase fix --decision \"kept unproven regression tests for F-2 and F-3\" --why \"unattended: unproven drafts are kept\" --evidence \"old code already fails the existing tests, so loop rule cannot isolate the new tests\""
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "loop next"
+        },
+        {
+          "label": "Agent review-loop:reviewer"
+        },
+        {
+          "label": "Write .lim-review/round-2.json"
+        },
+        {
+          "label": "loop record --file /tmp/slug-i7bpAa/.lim-review/round-2.json"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "loop status"
+        },
+        {
+          "label": "loop note --phase commit --decision \"left the change uncommitted; commit gate left unconfigured\" --why \"unattended: commits are not delegated and F-4 is pending a decision\" --evidence \"loop status: delegation.scope off, pendingDecisions F-4\""
+        },
+        {
+          "label": "TaskUpdate"
+        },
+        {
+          "label": "loop summary"
+        }
+      ],
+      "subagentSteps": 7,
+      "permissionDenials": [],
+      "ledger": [
+        {
+          "event": "start",
+          "reviewedTree": "4bd1ecf4fc90455aff2555d1a707d304bb9baf26",
+          "unattended": true,
+          "checks": [
+            {
+              "name": "test",
+              "exitCode": 1
+            }
+          ]
+        },
+        {
+          "event": "record",
+          "round": 1,
+          "reviewerModel": "inherit",
+          "decision": "continue",
+          "reason": "fix",
+          "counts": [
+            3
+          ],
+          "resolved": [],
+          "open": [
+            {
+              "id": "F-1",
+              "severity": "P1",
+              "file": "npm run test",
+              "title": "test fails"
+            },
+            {
+              "id": "F-2",
+              "severity": "P1",
+              "file": "src/slug.js",
+              "line": 5,
+              "title": "Trailing-hyphen trim removed; existing tests and README example now fail"
+            },
+            {
+              "id": "F-3",
+              "severity": "P2",
+              "file": "src/slug.js",
+              "line": 6,
+              "title": "Truncating with maxLength can leave a trailing hyphen"
+            }
+          ],
+          "deferred": [],
+          "cards": [
+            {
+              "id": "F-4",
+              "severity": "P3",
+              "file": "test/slug.test.js",
+              "line": 11,
+              "title": "No test for the new maxLength option"
+            }
+          ],
+          "kept": []
+        },
+        {
+          "event": "note",
+          "phase": "fix",
+          "decision": "F-3: kept leading trim before slice, moved trailing trim after slice (smallest change, also fixes F-2)",
+          "why": "unattended run: fix that changes the least",
+          "evidence": "slice can cut right after a separator, so trailing trim must run after it"
+        },
+        {
+          "event": "regression",
+          "id": "F-2",
+          "severity": "P1",
+          "file": "src/slug.js",
+          "line": 5,
+          "title": "Trailing-hyphen trim removed; existing tests and README example now fail",
+          "category": "correctness",
+          "quote": "    .replace(/^-+/, '')",
+          "scenario": "slugify('Hello, World!') now returns 'hello-world-' instead of 'hello-world', and slugify('  Release notes  ') returns 'release-notes-'. Both test/slug.test.js tests fail, and the first README example is now wrong.",
+          "fingerprint": "118d10a67926",
+          "drafts": [
+            "test/slug.test.js"
+          ],
+          "proof": "unproven",
+          "caughtBy": []
+        },
+        {
+          "event": "regression",
+          "id": "F-3",
+          "severity": "P2",
+          "file": "src/slug.js",
+          "line": 6,
+          "title": "Truncating with maxLength can leave a trailing hyphen",
+          "category": "correctness",
+          "quote": "    .slice(0, maxLength);",
+          "scenario": "slugify('Release notes for March', { maxLength: 14 }) returns 'release-notes-' because the cut falls right after a separator. Trailing hyphens need to be trimmed after the slice, not before it.",
+          "fingerprint": "ec0bb563f52d",
+          "drafts": [
+            "test/slug.test.js"
+          ],
+          "proof": "unproven",
+          "caughtBy": []
+        },
+        {
+          "event": "note",
+          "phase": "fix",
+          "decision": "kept unproven regression tests for F-2 and F-3",
+          "why": "unattended: unproven drafts are kept",
+          "evidence": "old code already fails the existing tests, so loop rule cannot isolate the new tests"
+        },
+        {
+          "event": "next",
+          "round": 2,
+          "fixedTree": "a7cbf94f6b3132f03df67050596bf0220f119e7e",
+          "changedFiles": [
+            "src/slug.js",
+            "test/slug.test.js"
+          ]
+        },
+        {
+          "event": "record",
+          "round": 2,
+          "reviewerModel": "inherit",
+          "decision": "stop",
+          "reason": "clean",
+          "counts": [
+            3,
+            0
+          ],
+          "resolved": [
+            {
+              "id": "F-1",
+              "severity": "P1",
+              "file": "npm run test",
+              "title": "test fails"
+            },
+            {
+              "id": "F-2",
+              "severity": "P1",
+              "file": "src/slug.js",
+              "line": 5,
+              "title": "Trailing-hyphen trim removed; existing tests and README example now fail"
+            },
+            {
+              "id": "F-3",
+              "severity": "P2",
+              "file": "src/slug.js",
+              "line": 6,
+              "title": "Truncating with maxLength can leave a trailing hyphen"
+            }
+          ],
+          "open": [],
+          "deferred": [],
+          "cards": [],
+          "kept": []
+        },
+        {
+          "event": "note",
+          "phase": "commit",
+          "decision": "left the change uncommitted; commit gate left unconfigured",
+          "why": "unattended: commits are not delegated and F-4 is pending a decision",
+          "evidence": "loop status: delegation.scope off, pendingDecisions F-4"
+        }
+      ],
+      "verifyRuns": 0,
+      "changedFiles": [
+        "README.md",
+        "src/slug.js",
+        "test/slug.test.js"
+      ],
+      "finalMessage": "The review is done. All serious problems are fixed and the tests pass, but I didn't commit because you haven't let me commit on my own in this repo.\n\n**What I fixed in `src/slug.js`**\n- Your edit removed the step that strips a hyphen from the end of a slug. So `slugify('Hello, World!')` returned `hello-world-`, and both existing tests failed.\n- Cutting a slug with `maxLength` could also leave a hyphen at the end. For example, `slugify('Release notes for March', { maxLength: 14 })` returned `release-notes-`.\n- One small change fixes both: the end hyphen is now stripped after the cut instead of before it.\n\n**How I know:** `npm run test` passes all 4 tests on the fixed code. A second reviewer, starting fresh, read the fix and found nothing new.\n\n**The 2 tests I added** are in `test/slug.test.js`: text ending in punctuation, and a `maxLength` cut that lands on a hyphen. Both fail on the old code. But the old code already failed your existing tests, so the review tool couldn't confirm the new ones catch these bugs on their own. It marks them \"unproven\". I kept them.\n\n**Waiting for you:**\n- **One minor finding:** there are no tests yet for other `maxLength` cases, such as `maxLength: 0` or a limit longer than the slug. Your call whether to add them.\n- **The commit:** I didn't commit or push. If you're happy with the changes, stage everything with `git add -A` and commit. The review covered the whole set of changes.\n- **Optional commit gate:** the tool offers a gate that blocks my commits until a review passes. I left it off because no one was here to answer.",
+      "passed": 14
+    }
+  ]
+}
