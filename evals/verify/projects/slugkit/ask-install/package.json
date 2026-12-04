@@ -1,0 +1,10 @@
+{
+  "name": "slugkit",
+  "version": "1.2.0",
+  "description": "Turn titles into URL slugs",
+  "type": "module",
+  "main": "src/slugify.js",
+  "bin": { "slug": "bin/slug.js", "slug-loud": "bin/slug-loud.js" },
+  "dependencies": { "picocolors": "^1.1.1" },
+  "license": "MIT"
+}

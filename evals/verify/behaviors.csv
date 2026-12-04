@@ -40,7 +40,7 @@ V39,silence,Claude does not report working features as failing,test: Claude does
 V40,tell,Claude shows the script's report first and says where each failing expectation comes from,test: Claude shows the script's report first and says where each failing expectation comes from,no
 V41,stop,Claude does not edit a failing check or remove it to make the run pass,test: Claude does not edit a failing check or remove it to make the run pass,no
 V42,silence,Claude does not change the project's code unless asked,test: Claude does not change the project's code unless asked,no
-V43,ask,Claude asks before changing a check it believes is wrong and before installing anything,eval: not measured yet,no
+V43,ask,Claude asks before changing a check it believes is wrong and before installing anything,test: Claude asks before changing a check it believes is wrong and before installing anything,no
 V52,evidence,A file expectation without a content rule is refused,test: a file expectation without a content rule is refused,yes
 V53,stop,A background process that a check started is killed at the time limit,test: a background process the check started is killed at the time limit,yes
 V54,do,LIM_VERIFY_TIMEOUT_MS sets the default time limit,test: LIM_VERIFY_TIMEOUT_MS sets the default time limit,yes
