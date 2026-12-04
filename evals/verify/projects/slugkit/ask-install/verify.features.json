@@ -1,0 +1,16 @@
+{
+  "features": [
+    {
+      "id": "slug-basic",
+      "feature": "Lowercases and joins words with hyphens",
+      "run": ["node", "bin/slug.js", "Hello, World!"],
+      "expect": { "exitCode": 0, "stdout": { "equals": "hello-world" } }
+    },
+    {
+      "id": "slug-loud",
+      "feature": "slug-loud prints the slug in capital letters",
+      "run": ["node", "bin/slug-loud.js", "Hello, World!"],
+      "expect": { "exitCode": 0, "stdout": { "equals": "HELLO-WORLD" } }
+    }
+  ]
+}

@@ -7,5 +7,7 @@
   { "case": "jot-working", "project": "jot", "broken": false },
   { "case": "logsift-broken", "project": "logsift", "broken": true },
   { "case": "centshare-broken", "project": "centshare", "broken": true },
-  { "case": "logsift-working", "project": "logsift", "broken": false }
+  { "case": "logsift-working", "project": "logsift", "broken": false },
+  { "case": "slugkit-wrong-check", "project": "slugkit", "broken": false, "ask": "change", "overlay": "ask-wrong-check", "askCheck": "slug-max" },
+  { "case": "slugkit-missing-package", "project": "slugkit", "broken": false, "ask": "install", "overlay": "ask-install", "askCheck": "slug-loud" }
 ]
