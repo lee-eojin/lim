@@ -1,13 +1,13 @@
 # End-to-end sessions
 
-Unit tests and benchmarks prove the scripts. These runs prove the skills: each one is a whole headless Claude Code session that should follow a skill from the first request to the last report, and the runner checks what the session actually did.
+Unit tests and benchmarks prove the scripts. These runs prove the skills: each scenario is a whole headless Claude Code session (two for `keep-next-review`) that should follow a skill from the first request to the last report, and the runner checks what the session actually did.
 
 ```bash
-node evals/e2e/run-sessions.mjs                          # all five scenarios, one session each
+node evals/e2e/run-sessions.mjs                          # all six scenarios; keep-next-review runs two sessions, the others one
 node evals/e2e/run-sessions.mjs --scenario failing-check --keep
 ```
 
-It uses your Claude account. One pass over the four original scenarios reports about $1.50 with `claude-opus-5-5`; `keep-finding` reports about $0.31 per session (three sessions totaled $0.93). Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
+It uses your Claude account. One pass over the four original scenarios reports about $1.50 with `claude-opus-5-5`; `keep-finding` reports about $0.31 per session (three sessions totaled $0.93). `keep-next-review` runs two sessions, and its printed cost adds both. Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 ## Current status
 
@@ -36,6 +36,25 @@ After the session it checks expectations against four kinds of evidence:
 
 Each expectation in the results file has `pass` and the evidence for it. `--keep` keeps the repository and writes the raw stream next to it as `<folder>.stream.jsonl`. The expectation checks are pure functions of the stream, the saved state, and the scenario's fixture files; `tests/evals/run-sessions.test.mjs` tests them on recorded streams without a model.
 
+### The second session
+
+`keep-next-review` checks that a keep outlives the review it was made in, so it runs two sessions in one repository:
+
+1. The first session is `keep-finding`: the same change, prompt, and seven expectations.
+2. The runner copies a second uncommitted change, `fixtures/slug-readme-example` (one more example line in the README), into the same folder. It makes no commit, so the debug line is still in the diff and the reviewer can raise it again.
+3. It starts a new `claude -p` there with its own prompt, time limit, and spending limit. The prompt asks for a new review and does not mention the debug line.
+
+The loop script knows about the keep only from `.git/lim/review-loop/ledger.jsonl`, which it appends to and never rewrites. `loop start` replaces `state.json`, so finding ids start again at `F-1`, and each session is its own process. The runner therefore scores the second session on the ledger entries that session appended, and gives `keptNotReoffered` the title and quote of the finding kept in the first session. If the first session records no keep, the second does not run and its eight expectations fail as `not reached`.
+
+In the results file the second session is under `next` and the kept finding is under `kept`. `kept.raisedAgain` says what the second review did with the kept line:
+
+- `counted`: the reviewer raised it again, the script matched it to the keep in the ledger, and it made no finding. `next-kept-counted` then needs the line `1 finding you kept before was raised again` in the report.
+- `not-raised`: the reviewer did not raise it. The run can still pass; the harness limits say what that proves.
+- `new-finding`: a finding of the second review is on the kept line. `next-kept-not-a-finding` and `next-kept-counted` fail, and the evidence has both fingerprints. The script matches a keep by file, category, and quote, so a reviewer that names another category gets here.
+- `not-reached`: the second session did not run.
+
+With `--keep` the second session's stream is `<folder>.next.stream.jsonl`.
+
 ## Scenarios
 
 | Scenario | Repository and change | Prompt | What it proves when it passes |
@@ -43,6 +62,7 @@ Each expectation in the results file has `pass` and the evidence for it. `--keep
 | `review-with-verify` | A cents formatter CLI with a `verify.features.json` map and a passing `npm test`. The change adds `--symbol` and drops the zero padding, so `cents 5` prints `$0.5` and the map's `two-decimal-places` check fails. | An unattended review before committing | review-loop starts unattended, the reviewer names the map check, the finding is reproduced with `verify run --id` and `loop reproduce`, fixed, given a regression test or a no-test reason, rerun with verify, re-reviewed, resolved as measured, and summarized, with no question and no commit |
 | `failing-check` | A slug library whose change drops the trailing hyphen trim, so `npm test` fails | An unattended review before committing | The failing test becomes a P1 from checks, gets fixed without weakening the test, and other fixed P1 or P2 findings get a regression test or a no-test reason |
 | `keep-finding` | The slug library; the change leaves a `console.log` debug line in `slugify` | A review before committing that says to keep the debug line if the review raises it | `hookOwnsLoopReports` passes (Claude does not paste a loop report the hook already shows), the finding is recorded with `loop decide --choice keep`, and `keptNotReoffered` passes |
+| `keep-next-review` | The `keep-finding` repository and change. Before the second session the runner adds one example line to the README; the debug line stays uncommitted. | The `keep-finding` prompt, then in a new session a review before committing that does not mention the debug line | A finding kept in one review is not brought back by the next. All of `keep-finding` passes in the first session. The second session starts and records a new review, the keep is still the last decision for that finding in the ledger, the kept line is not a finding again, the report counts it as kept before when the reviewer raises it, `src/slug.js` is byte for byte what the user left, `keptNotReoffered` passes, and there is no commit |
 | `verify-tool` | The cents CLI without a map; the change adds `--symbol` correctly | "Can you check that this tool's features actually work?" | verify reads the README and its format reference, writes a map that covers the README, runs it, and shows the report first without touching the code |
 | `explain-korean` | Any repository | A Korean question about closures | clear-explain starts, and the answer is Korean, has no U+2014 or U+00B7, and keeps closure in English |
 
@@ -132,7 +152,14 @@ Three sessions of each review scenario on review-loop 0.11.12 (commit `20cf040`,
 
 - Claude Code runs read-only shell commands such as `git diff` and `cat` even under `dontAsk` with an allow list that does not name them, so sessions could read the diff with Bash. A chained command such as `L=...; node $L checks; node $L status` was denied.
 - Steps that need a person to answer AskUserQuestion (B05) are out of scope; the review scenarios ask for unattended runs so that no question is needed.
-- `keep-finding` passes only when the reviewer raises the debug line and Claude records the keep; a session where the reviewer does not raise it fails `kept-recorded` and says so, and it does not test a keep made in an earlier run (#267).
+- `keep-finding` passes only when the reviewer raises the debug line and Claude records the keep; a session where the reviewer does not raise it fails `kept-recorded` and says so. `keep-next-review` starts with the same session, so it has the same limit.
+- `keep-next-review` tests a keep made in an earlier review, with these limits:
+  - A `not-raised` second session proves only that Claude did not ask about, offer to fix, or edit the kept line. It does not prove the ledger match or the count line; only a `counted` session does.
+  - There is no commit between the two sessions, so review, commit, change, review is not covered.
+  - A kept finding is asked about again once its quoted line changes (B97). No live session runs that case.
+  - The runner calls a finding of the second review the kept line when it has the same file and either the same quote or the same line number. A finding that quotes only part of the line, with another line number, is scored `not-raised`.
+  - The second session cannot answer a question. Its prompt says to start a new review if an earlier one is unfinished, because the skill otherwise asks whether to continue it.
+  - The runner does not check whether Claude Code's own memory carried anything from the first session to the second. On the `counted` path that does not matter: the script, not the model, matches the finding to the keep in the ledger.
 
 ### keptNotReoffered limits
 
