@@ -31,11 +31,17 @@ headless claude -p session there with the review-loop, verify, and clear-explain
 and no user settings, and checks the session's tool calls and the scripts' saved state in
 .git/lim/ against what the skills say should happen. Uses your Claude account.
 
+A scenario with a second step runs two sessions. After the first session it copies a second
+uncommitted change into the same repository, with no commit in between, and starts a new
+session there with its own prompt, time limit, and budget. The second session does not run
+when the first one recorded no keep. The printed cost and the total add both sessions.
+
   --scenario <name>     run only this scenario (repeatable): NAMES
   --model <name>        model (default: claude-opus-5-5)
   -j, --concurrency <n> sessions at once (default: 1)
   --label <text>        added to the results file name
   --keep                keep the temporary repositories and each session's raw stream
+                        (<folder>.stream.jsonl, and <folder>.next.stream.jsonl for a second session)
 `;
 
 export function labelOf(name, input = {}, workDir = '') {
@@ -934,6 +940,10 @@ const git = (cwd, ...args) => execFileSync('git', [
   '-c', 'user.name=dev', '-c', 'user.email=dev@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args,
 ], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
+export function applyChange(workDir, change) {
+  cpSync(path.join(here, 'fixtures', change), workDir, { recursive: true });
+}
+
 export function prepareRepository(scenario) {
   const workDir = realpathSync(mkdtempSync(path.join(tmpdir(), `${scenario.base}-`)));
   cpSync(path.join(here, 'fixtures', scenario.base), workDir, { recursive: true });
@@ -941,7 +951,7 @@ export function prepareRepository(scenario) {
   git(workDir, 'init', '-q');
   git(workDir, 'add', '-A');
   git(workDir, 'commit', '-q', '-m', 'Initial commit');
-  cpSync(path.join(here, 'fixtures', scenario.change), workDir, { recursive: true });
+  applyChange(workDir, scenario.change);
   return workDir;
 }
 
@@ -987,35 +997,78 @@ function compactStep(step) {
   };
 }
 
+export function keptEarlier(session) {
+  const last = new Map();
+  for (const entry of session.ledger) {
+    if (entry.event === 'decision' && entry.fingerprint) last.set(entry.fingerprint, entry);
+  }
+  const cards = [...findingsOf(session.reviewState), ...(session.reviewState?.kept ?? [])];
+  return [...last.values()].filter((entry) => entry.choice === 'keep').map(({ id, fingerprint, severity, file, line, title }) => {
+    const card = cards.find((item) => item.id === id);
+    return { id, fingerprint, severity, file, line, title, quote: card?.quote, category: card?.category };
+  });
+}
+
+export const runsNext = (scenario, session) => Boolean(scenario.then) && keptEarlier(session).length > 0;
+
+export function sessionRecord({ run, session }, { expectations, ledger = session.ledger, verifyRuns = false } = {}) {
+  const { final } = session;
+  return {
+    exit: final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`,
+    wallSeconds: Math.round(run.wallMs / 1000),
+    costUsd: final?.total_cost_usd ?? null,
+    turns: final?.num_turns ?? null,
+    ...(expectations && { expectations }),
+    steps: session.steps.map(compactStep),
+    subagentSteps: session.subagentSteps.length,
+    permissionDenials: (final?.permission_denials ?? []).map((denial) => ({
+      tool: denial.tool_name, input: short(denial.tool_input?.command ?? JSON.stringify(denial.tool_input), 300),
+    })),
+    ledger: ledger.map(({ at, ...entry }) => entry),
+    ...(verifyRuns && { verifyRuns: session.verify.runs }),
+    changedFiles: session.changedFiles,
+    finalMessage: session.finalMessage.slice(0, 6000),
+  };
+}
+
+export function scenarioRecord(scenario, first, second = null, workDir = null) {
+  const expectations = checkScenario(scenario, first.session);
+  const record = {
+    scenario: scenario.name,
+    prompt: scenario.prompt,
+    ...(workDir && { workDir }),
+    ...sessionRecord(first, { expectations, verifyRuns: true }),
+  };
+  if (scenario.then) {
+    const { fingerprint, file, line, title, quote, category } = keptEarlier(first.session)[0] ?? {};
+    if (second) {
+      const ledger = second.session.ledger.slice(first.session.ledger.length);
+      record.next = { prompt: scenario.then.prompt, ...sessionRecord(second, { ledger }) };
+    }
+    record.kept = { fingerprint, file, line, title, quote, category, ...(!second && { raisedAgain: 'not-reached' }) };
+  }
+  record.passed = expectations.filter((item) => item.pass).length;
+  return record;
+}
+
+export const runCost = (record) => (record.costUsd ?? 0) + (record.next?.costUsd ?? 0);
+
+async function runSession(spec, workDir, options, streamFile) {
+  const run = await runClaude(sessionArgs(spec, options.model), spec.timeoutSeconds, { workDir });
+  if (options.keep) writeFileSync(streamFile, run.stdout);
+  return { run, session: buildSession(parseEvents(run.stdout), collectRepository(workDir)) };
+}
+
 async function runScenario(scenario, options) {
   const workDir = prepareRepository(scenario);
-  const record = { scenario: scenario.name, prompt: scenario.prompt };
   try {
-    const run = await runClaude(sessionArgs(scenario, options.model), scenario.timeoutSeconds, { workDir });
-    if (options.keep) {
-      writeFileSync(`${workDir}.stream.jsonl`, run.stdout);
-      record.workDir = workDir;
+    const first = await runSession(scenario, workDir, options, `${workDir}.stream.jsonl`);
+    let second = null;
+    if (runsNext(scenario, first.session)) {
+      applyChange(workDir, scenario.then.change);
+      second = await runSession(scenario.then, workDir, options, `${workDir}.next.stream.jsonl`);
     }
-    const session = buildSession(parseEvents(run.stdout), collectRepository(workDir));
-    const { final } = session;
-    Object.assign(record, {
-      exit: final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`,
-      wallSeconds: Math.round(run.wallMs / 1000),
-      costUsd: final?.total_cost_usd ?? null,
-      turns: final?.num_turns ?? null,
-      expectations: checkScenario(scenario, session),
-      steps: session.steps.map(compactStep),
-      subagentSteps: session.subagentSteps.length,
-      permissionDenials: (final?.permission_denials ?? []).map((denial) => ({
-        tool: denial.tool_name, input: short(denial.tool_input?.command ?? JSON.stringify(denial.tool_input), 300),
-      })),
-      ledger: session.ledger.map(({ at, ...entry }) => entry),
-      verifyRuns: session.verify.runs,
-      changedFiles: session.changedFiles,
-      finalMessage: session.finalMessage.slice(0, 6000),
-    });
-    record.passed = record.expectations.filter((item) => item.pass).length;
-    return record;
+    return scenarioRecord(scenario, first, second, options.keep ? workDir : null);
   } finally {
     if (!options.keep) rmSync(workDir, { recursive: true, force: true });
   }
@@ -1071,10 +1124,10 @@ async function main() {
   const chosen = SCENARIOS.filter((scenario) => !values.scenario || values.scenario.includes(scenario.name));
   const runs = await pool(chosen.map((scenario) => async () => {
     const record = await runScenario(scenario, { model: values.model, keep: values.keep });
-    process.stderr.write(`${scenario.name}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, $${(record.costUsd ?? 0).toFixed(2)}\n`);
+    process.stderr.write(`${scenario.name}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, $${runCost(record).toFixed(2)}\n`);
     return record;
   }), Number(values.concurrency));
-  const totalCostUsd = Number(runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0).toFixed(4));
+  const totalCostUsd = Number(runs.reduce((sum, run) => sum + runCost(run), 0).toFixed(4));
   const results = {
     date: new Date().toISOString(),
     model: values.model,
@@ -1089,7 +1142,8 @@ async function main() {
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, serializeResults(results).replaceAll(repoRoot, '<repo>'));
   for (const run of runs) {
-    process.stdout.write(`\n${run.scenario} (${run.exit}, $${(run.costUsd ?? 0).toFixed(2)}, ${run.wallSeconds} s)\n`);
+    process.stdout.write(`\n${run.scenario} (${run.exit}, $${runCost(run).toFixed(2)}, ${run.wallSeconds} s)\n`);
+    if (run.next) process.stdout.write(`  second session: ${run.next.exit}, ${run.next.wallSeconds} s\n`);
     for (const item of run.expectations) process.stdout.write(`  ${item.pass ? 'pass' : 'FAIL'} ${item.id}: ${item.evidence}\n`);
   }
   process.stdout.write(`\ntotal cost: $${totalCostUsd}\nresults: ${path.relative(repoRoot, out)}\n`);

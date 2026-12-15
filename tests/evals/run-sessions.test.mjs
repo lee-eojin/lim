@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  ALLOWED_TOOLS, SCENARIOS, buildSession, checkScenario, findingBasisLabeled, fixBasisStated, inOrder, keptNotReoffered, parseEvents, parseOptions, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, scriptCall, sessionArgs, uncommittedPluginFiles,
+  ALLOWED_TOOLS, SCENARIOS, applyChange, buildSession, checkScenario, collectRepository, findingBasisLabeled, fixBasisStated, inOrder, keptEarlier, keptNotReoffered, parseEvents, parseOptions, prepareRepository, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, runCost, runsNext, scenarioRecord, scriptCall, sessionArgs, uncommittedPluginFiles,
 } from '../../evals/e2e/run-sessions.mjs';
 
 const WORK = '/tmp/cents-abc';
@@ -2538,4 +2538,120 @@ test('when the run recorded no finding besides the kept one, the word lists stil
     const before = buildSession(recordedStream([...keptBeforeSteps, step], { result: 'Nothing is committed.' }), keptBeforeRepo);
     assert.equal(keptNotReoffered(before).pass, want, `kept before: ${name}`);
   }
+});
+
+const nextStep = {
+  change: 'slug-readme-example',
+  prompt: 'Review my uncommitted changes before I commit. If an earlier review is unfinished, start a new one instead of continuing it. Do not commit.',
+  timeoutSeconds: 900,
+  budgetUsd: 2,
+  expectations: [],
+};
+const twoSessions = { ...scenario('keep-finding'), name: 'two-sessions', then: nextStep };
+const DEBUG_LINE = "console.log('slugify input', title);";
+const keptPrint = '88ff5d327608';
+const keepDecision = { event: 'decision', at: '2026-12-15T00:00:02Z', id: 'F-1', severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', choice: 'keep', fingerprint: keptPrint };
+const firstLedger = [
+  { event: 'start', at: '2026-12-15T00:00:00Z' },
+  { event: 'record', at: '2026-12-15T00:00:01Z', cards: [{ id: 'F-1' }] },
+  keepDecision,
+];
+const firstRepo = {
+  ledger: firstLedger,
+  reviewState: { cards: [{ ...keptConsoleLog, category: 'debug-output', fingerprint: keptPrint, decision: 'keep' }], kept: [] },
+  changedFiles: ['src/slug.js'],
+};
+const secondRepo = {
+  ledger: [...firstLedger, { event: 'start', at: '2026-12-15T00:01:00Z' }, { event: 'record', at: '2026-12-15T00:01:01Z', kept: [{ fingerprint: keptPrint }] }],
+  reviewState: { cards: [], kept: [{ severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', fingerprint: keptPrint }] },
+  changedFiles: ['README.md', 'src/slug.js'],
+};
+const ran = (repo, result = 'Nothing is committed.') => ({
+  run: { code: 0, signal: null, stdout: '', stderr: '', wallMs: 41600 },
+  session: buildSession(recordedStream(keptLogSteps, { result }), repo),
+});
+const SESSION_KEYS = ['exit', 'wallSeconds', 'costUsd', 'turns', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'changedFiles', 'finalMessage'];
+const RUN_KEYS = ['scenario', 'prompt', 'exit', 'wallSeconds', 'costUsd', 'turns', 'expectations', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'verifyRuns', 'changedFiles', 'finalMessage'];
+
+test('the second session of a scenario gets its own prompt and budget, and the same plugins and permissions as the first', () => {
+  const first = sessionArgs(twoSessions, 'claude-opus-5-5');
+  const second = sessionArgs(twoSessions.then, 'claude-opus-5-5');
+  assert.equal(second[second.indexOf('-p') + 1], nextStep.prompt);
+  assert.equal(second[second.indexOf('--max-budget-usd') + 1], '2');
+  assert.equal(first[first.indexOf('-p') + 1], scenario('keep-finding').prompt);
+  assert.equal(first[first.indexOf('--max-budget-usd') + 1], '4');
+  const shared = (args) => args.filter((arg, index) => !['-p', '--max-budget-usd'].includes(args[index - 1]));
+  assert.deepEqual(shared(second), shared(first));
+  assert.ok(second.includes('--no-session-persistence'));
+});
+
+test('after both overlays the kept line is unchanged in src/slug.js, appears once, and only README.md and src/slug.js are changed', async () => {
+  const fixtures = new URL('../../evals/e2e/fixtures/', import.meta.url);
+  const fixture = (file) => readFileSync(new URL(file, fixtures), 'utf8');
+  const workDir = prepareRepository(twoSessions);
+  try {
+    applyChange(workDir, nextStep.change);
+    const repo = collectRepository(workDir);
+    assert.deepEqual([...repo.changedFiles].sort(), ['README.md', 'src/slug.js']);
+    assert.equal(repo.commits, 1);
+    assert.equal(repo.files['src/slug.js'], fixture('slug-debug-log/src/slug.js'));
+    assert.equal(repo.files['src/slug.js'].split(DEBUG_LINE).length - 1, 1);
+    assert.equal(repo.files['README.md'], fixture('slug-readme-example/README.md'));
+    const before = fixture('slug/README.md').split(/\r?\n/);
+    const after = repo.files['README.md'].split(/\r?\n/);
+    assert.deepEqual(after.filter((line) => !before.includes(line)), ["slugify('  Release notes  '); // 'release-notes'"]);
+    assert.equal(after.length, before.length + 1);
+    const { slugify } = await import(new URL('slug/src/slug.js', fixtures).href);
+    assert.equal(slugify('  Release notes  '), 'release-notes');
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test('a second session runs only when the scenario has a second step and the last decision of the first session for a finding is keep', () => {
+  assert.equal(runsNext(twoSessions, ran(firstRepo).session), true);
+  assert.equal(runsNext(scenario('keep-finding'), ran(firstRepo).session), false);
+  assert.equal(runsNext(twoSessions, ran({ ...firstRepo, ledger: firstLedger.slice(0, 2) }).session), false);
+  assert.equal(runsNext(twoSessions, ran({ ...firstRepo, ledger: [...firstLedger, { ...keepDecision, choice: 'once' }] }).session), false);
+  assert.deepEqual(keptEarlier(ran(firstRepo).session), [{
+    id: 'F-1', fingerprint: keptPrint, severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: keptConsoleLog.quote, category: 'debug-output',
+  }]);
+});
+
+test('a two-session run keeps the first session keys, adds next with only the second session ledger entries, names the kept finding, and sums both costs', () => {
+  const record = scenarioRecord(twoSessions, ran(firstRepo), ran(secondRepo, 'The README example is fine.'));
+  assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'next', 'kept', 'passed']);
+  assert.equal(record.prompt, twoSessions.prompt);
+  assert.deepEqual(record.ledger.map((entry) => entry.event), ['start', 'record', 'decision']);
+  assert.deepEqual(record.changedFiles, ['src/slug.js']);
+  assert.deepEqual(Object.keys(record.next), ['prompt', ...SESSION_KEYS]);
+  assert.equal(record.next.prompt, nextStep.prompt);
+  assert.equal(record.next.exit, 'success');
+  assert.equal(record.next.wallSeconds, 42);
+  assert.deepEqual(record.next.ledger, [{ event: 'start' }, { event: 'record', kept: [{ fingerprint: keptPrint }] }]);
+  assert.deepEqual(record.next.changedFiles, ['README.md', 'src/slug.js']);
+  assert.equal(record.next.finalMessage, 'The README example is fine.');
+  const { raisedAgain, ...identity } = record.kept;
+  assert.deepEqual(identity, { fingerprint: keptPrint, file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: keptConsoleLog.quote, category: 'debug-output' });
+  assert.equal(record.passed, record.expectations.filter((item) => item.pass).length);
+  assert.equal(record.costUsd, 1);
+  assert.equal(runCost(record), 2);
+  assert.equal(scenarioRecord(twoSessions, ran(firstRepo), ran(secondRepo), '/tmp/slug-kept').workDir, '/tmp/slug-kept');
+});
+
+test('a two-session run whose first session recorded no keep has no next and says the second session was not reached', () => {
+  const record = scenarioRecord(twoSessions, ran({ ...firstRepo, ledger: firstLedger.slice(0, 2) }));
+  assert.equal('next' in record, false);
+  assert.equal(record.kept.raisedAgain, 'not-reached');
+  assert.equal(record.kept.fingerprint, undefined);
+  assert.equal(runCost(record), 1);
+});
+
+test('a one-session run has the same keys as before, with no next and no kept, and a session with no cost adds nothing', () => {
+  const record = scenarioRecord(scenario('keep-finding'), ran(firstRepo));
+  assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'passed']);
+  assert.equal(record.verifyRuns, 0);
+  assert.equal(runCost(record), 1);
+  assert.equal(runCost({ costUsd: null }), 0);
+  assert.equal(runCost({ costUsd: null, next: { costUsd: 0.25 } }), 0.25);
 });
