@@ -10,6 +10,7 @@ All notable changes to verify. Versions follow [Semantic Versioning](https://sem
 - Fixed: When a check times out and killing it then fails, verify reports the timeout instead of saying the command could not start. (#342)
 - Internal: The process group kill at the time limit now comes from a copy of `shared/kill-group.mjs` in `scripts/_shared/`. (#339)
 - Fixed: A check whose output crosses the 1,048,576-character capture limit inside one chunk is now cut at the limit and reported as not judged, as the README says, instead of keeping the whole chunk and judging it. (#533)
+- Changed: When a check fails because a package is not installed, the skill now tells Claude to name the package and ask the user a direct question, not only say the check can run again after an install. (#542)
 
 ## 0.6.1 (2026-10-29)
 
