@@ -151,7 +151,7 @@ Three sessions of each review scenario on review-loop 0.11.12 (commit `20cf040`,
 
 ### `keep-next-review` on 2026-12-15
 
-Ten runs on review-loop 0.11.12 (commit `ede98de`, no uncommitted plugin file, Claude Code 2.1.347, `claude-opus-5-5`, on a subscription). 10 runs: 3 reached the second session (3 counted, 0 not raised, 0 new finding) and 7 did not reach it.
+Ten runs on review-loop 0.11.12, made from the branch of pull request #545 (no uncommitted plugin file, Claude Code 2.1.347, `claude-opus-5-5`, on a subscription). Each result file records the commit as `ede98de`, a branch commit that the squash merge does not keep. `evals/e2e/run-sessions.mjs` and the scoring did not change after the runs, so the merged files are the ones that ran. 10 runs: 3 reached the second session (3 counted, 0 not raised, 0 new finding) and 7 did not reach it.
 
 | File | Score | Second session | Cost |
 |---|---|---|---|
