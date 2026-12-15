@@ -769,7 +769,8 @@ function passedCheckPrints(root, checks, files, recheckedFiles = []) {
 }
 
 function endKeepsThatPassed(repository, passedPrints) {
-  const ended = new Set([...keptSeverities(repository).keys()].filter((print) => passedPrints.has(print)));
+  const keeps = ledgerKeeps(repository, categoriesByPrint(repository));
+  const ended = new Set(keeps.map((kept) => kept.fingerprint).filter((print) => passedPrints.has(print)));
   for (const print of ended) {
     const prior = ledgerEvents(repository).findLast((entry) => entry.event === 'decision' && entry.fingerprint === print);
     logEvent(repository, { event: 'decision', ...summarize(prior ?? {}), choice: 'once', fingerprint: print });
@@ -1073,13 +1074,29 @@ function ledgerEvents(repository) {
   return readJsonLines(repository.file('ledger.jsonl')).filter((entry) => entry.event);
 }
 
-function keptSeverities(repository) {
-  const choices = new Map();
+function lineKey(item) {
+  const quote = normalize(item.quote);
+  return quote ? `${item.file ?? ''}|${quote}` : '';
+}
+
+function sameLine(kept, item, oldCategories) {
+  const line = lineKey(item);
+  if (!line) return false;
+  if (lineKey(kept)) return lineKey(kept) === line;
+  const categories = [item.category, ...(oldCategories.get(kept.fingerprint) ?? [])];
+  return categories.some((category) => fingerprint({ ...item, category }) === kept.fingerprint);
+}
+
+function ledgerKeeps(repository, oldCategories) {
+  let keeps = [];
   for (const entry of ledgerEvents(repository)) {
-    if (entry.event === 'decision' && entry.fingerprint) choices.set(entry.fingerprint, entry);
+    if (entry.event !== 'decision' || !entry.fingerprint) continue;
+    keeps = keeps.filter((kept) => kept.fingerprint !== entry.fingerprint && !sameLine(kept, entry, oldCategories));
+    if (entry.choice === 'keep') {
+      keeps.push({ fingerprint: entry.fingerprint, severity: severityOf(entry), file: entry.file, quote: entry.quote });
+    }
   }
-  const kept = [...choices].filter(([, entry]) => entry.choice === 'keep');
-  return new Map(kept.map(([print, entry]) => [print, severityOf(entry)]));
+  return keeps;
 }
 
 function kindOf(finding) {
@@ -1103,6 +1120,16 @@ function kindCounts(repository, { except } = {}) {
   return new Map([...printsByKind].map(([category, prints]) => [category, prints.size]));
 }
 
+function categoriesByPrint(repository) {
+  const categories = new Map();
+  for (const review of readJsonLines(repository.shared('kinds.jsonl'))) {
+    for (const { category, fingerprint: print } of review.kinds ?? []) {
+      categories.set(print, [...(categories.get(print) ?? []), category]);
+    }
+  }
+  return categories;
+}
+
 function repeatOf(seenBefore, finding) {
   const category = kindOf(finding);
   const count = NAMED_KINDS.has(category) ? seenBefore.get(category) ?? 0 : 0;
@@ -1117,10 +1144,9 @@ function mostRepeatedKinds(repository) {
     .map(([category, count]) => ({ category, count }));
 }
 
-function isKept(root, keptBefore, finding, print) {
-  const keptSeverity = keptBefore.get(print);
-  if (!keptSeverity) return false;
-  if (SEVERITIES.indexOf(severityOf(finding)) < SEVERITIES.indexOf(keptSeverity)) return false;
+function isKept(root, kept, finding, oldCategories) {
+  if (!sameLine(kept, finding, oldCategories)) return false;
+  if (SEVERITIES.indexOf(severityOf(finding)) < SEVERITIES.indexOf(kept.severity)) return false;
   const quote = normalize(finding.quote);
   const content = currentContent(root, finding.file);
   return Boolean(quote) && content !== null && normalize(content).split(quote).length <= 2;
@@ -1342,7 +1368,8 @@ function recordReview(repository, input) {
   const retried = carried.filter((item) => item.attempts < 2);
 
   const sourcesFor = (finding) => evidenceSources(repository.root, finding, diffText);
-  const keptBefore = keptSeverities(repository);
+  const oldCategories = categoriesByPrint(repository);
+  const keptBefore = ledgerKeeps(repository, oldCategories);
   const endedPrints = endKeepsThatPassed(repository, passedPrints);
   const seenBefore = kindCounts(repository, { except: state.runId });
   const previouslyKept = (state.kept ?? []).filter((item) => !endedPrints.has(item.fingerprint));
@@ -1355,19 +1382,22 @@ function recordReview(repository, input) {
     const print = fingerprint(finding);
     if (knownPrints.has(print)) continue;
     knownPrints.add(print);
-    if (isKept(repository.root, keptBefore, finding, print)) {
-      const { file, line, title } = finding;
-      kept.push({ severity: severityOf(finding), file, line, title, fingerprint: print });
-    } else {
+    const keep = keptBefore.find((candidate) => isKept(repository.root, candidate, finding, oldCategories));
+    if (!keep) {
       reported.push(finding);
+      continue;
     }
+    if (keep.fingerprint !== print && knownPrints.has(keep.fingerprint)) continue;
+    knownPrints.add(keep.fingerprint);
+    const { file, line, title } = finding;
+    kept.push({ severity: severityOf(finding), file, line, title, fingerprint: keep.fingerprint });
   }
   const trackedPrints = new Set([...state.open, ...previouslyDeferred, ...previouslyKept, ...keptInLoop, ...kept].map((item) => item.fingerprint));
   const newChecks = [];
   for (const finding of failingChecks) {
     const print = fingerprint(finding);
     if (trackedPrints.has(print)) continue;
-    if (keptBefore.has(print)) {
+    if (keptBefore.some((keep) => keep.fingerprint === print)) {
       const { file, line, title, folder } = finding;
       kept.push({
         severity: severityOf(finding), file, line, title, fingerprint: print, fromChecks: true,
@@ -1539,7 +1569,7 @@ function decide(cwd, options) {
   if (choice === 'rule') item.rule = { beforeTree: state.reviewedTree };
   saveState(repository, state);
   const ruleFields = choice === 'rule' ? { category: item.category, quote: item.quote, scenario: item.scenario } : {};
-  logEvent(repository, { event: 'decision', ...summarize(item), choice, fingerprint: item.fingerprint, ...ruleFields });
+  logEvent(repository, { event: 'decision', ...summarize(item), choice, fingerprint: item.fingerprint, quote: item.quote, ...ruleFields });
   const result = { recorded: true, id: item.id, choice, pending: pendingDecisionIds(state) };
   if (nothingRunsRules) result.ruleSkipped = 'the project has no typecheck, lint, or test script or target, so nothing would run a rule';
   return result;
