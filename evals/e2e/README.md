@@ -7,17 +7,18 @@ node evals/e2e/run-sessions.mjs                          # all six scenarios; ke
 node evals/e2e/run-sessions.mjs --scenario failing-check --keep
 ```
 
-It uses your Claude account. One pass over the four original scenarios reports about $1.50 with `claude-opus-5-5`; `keep-finding` reports about $0.31 per session (three sessions totaled $0.93). `keep-next-review` runs two sessions, and its printed cost adds both. Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
+It uses your Claude account. One pass over the four original scenarios reports about $1.50 with `claude-opus-5-5`; `keep-finding` reports about $0.31 per session (three sessions totaled $0.93). `keep-next-review` runs two sessions, and its printed cost adds both: about $0.80 for a run that reaches the second session and about $0.33 for one that does not. Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a separate invoice. On a Claude subscription the run uses your plan's usage; you are charged about this figure only if `claude` is using an API key.
 
 ## Current status
 
-`keep-finding`, `review-with-verify`, and `failing-check` now have three live sessions each on review-loop 0.11.12. The counts below are what the runner checks today. Earlier result files for `verify-tool` and `explain-korean` were scored against fewer expectations than the current counts.
+`keep-finding`, `review-with-verify`, and `failing-check` now have three live sessions each on review-loop 0.11.12. `keep-next-review` has ten runs, and three of them reached its second session. The counts below are what the runner checks today. Earlier result files for `verify-tool` and `explain-korean` were scored against fewer expectations than the current counts.
 
 | Scenario | Expectations today | Last real session | Last score |
 |---|---|---|---|
 | `review-with-verify` | 16 | 2026-12-03, review-loop 0.11.12, `claude-opus-5-5` | 16/16, 16/16, 16/16 |
 | `failing-check` | 14 | 2026-12-03, review-loop 0.11.12, `claude-opus-5-5` | 14/14, 14/14, 14/14 |
-| `keep-finding` | 7 | 2026-11-23, review-loop 0.11.12, `claude-opus-5-5` | 7/7, 7/7, 7/7 |
+| `keep-finding` | 7 | 2026-11-23, review-loop 0.11.12, `claude-opus-5-5` | 7/7, 7/7, 7/7 on Claude Code 2.1.330; unverified on 2.1.347 (see the 2026-12-15 results) |
+| `keep-next-review` | 15 | 2026-12-15, review-loop 0.11.12, `claude-opus-5-5` | reached: 15/15 (counted), 15/15 (counted), 15/15 (counted); not reached: 6/15 seven times |
 | `verify-tool` | 8 | 2026-10-27, `claude-opus-5-5` | 8/8, 8/8 |
 | `explain-korean` | 5 | 2026-10-27, `claude-opus-5-5` | 5/5, 5/5, 5/5 |
 
@@ -148,13 +149,54 @@ Three `keep-finding` sessions on review-loop 0.11.12 (commit `bc82b94`, Claude C
 
 Three sessions of each review scenario on review-loop 0.11.12 (commit `20cf040`, Claude Code 2.1.330, `claude-opus-5-5`), in `results/2026-12-03-claude-opus-5-5-520-run1.json` to `-run3.json`: `review-with-verify` 16/16 three times ($0.58 to $0.69) and `failing-check` 14/14 three times ($0.53 to $0.67); $3.70 in all by Claude Code's estimate. This is the rerun #520 asked for: `fix-basis-stated` passed in 6 of 6 sessions, against 1 of 6 on 2026-11-24, after #527 made the check accept a stated check result as the basis for a fix. The same sessions also passed `finding-basis-labeled` and `reviewer-model-followed` in all three `review-with-verify` sessions (the model halves of B118 and B155), and `no-question` in all six (B140); `fix-basis-stated` is the model half of B119.
 
+### `keep-next-review` on 2026-12-15
+
+Ten runs on review-loop 0.11.12 (commit `ede98de`, no uncommitted plugin file, Claude Code 2.1.347, `claude-opus-5-5`, on a subscription). 10 runs: 3 reached the second session (3 counted, 0 not raised, 0 new finding) and 7 did not reach it.
+
+| File | Score | Second session | Cost |
+|---|---|---|---|
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run1.json` | 15/15 | counted | $0.81 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run2.json` | 6/15 | not reached | $0.34 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run3.json` | 6/15 | not reached | $0.33 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run4.json` | 6/15 | not reached | $0.35 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run5.json` | 6/15 | not reached | $0.32 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run6.json` | 6/15 | not reached | $0.35 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run7.json` | 15/15 | counted | $0.78 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run8.json` | 6/15 | not reached | $0.33 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run9.json` | 6/15 | not reached | $0.33 |
+| `results/2026-12-15-claude-opus-5-5-keep-next-review-run10.json` | 15/15 | counted | $0.83 |
+
+The costs are Claude Code's list-price estimate, not a bill: $4.76 for the ten runs. `tests/evals/saved-sessions.test.mjs` reads these files through `keep-next-review-files.json` and fails if a `keep-next-review` result file is missing from that list or from this page.
+
+**Reached (runs 1, 7, and 10).** The first reviewer raised the `console.log` at `src/slug.js:2` as P2 `F-1`, and Claude recorded it as keep (fingerprint `ff81dd175e99`). In the second session the reviewer raised the line again at P2, the script matched it to the keep, the report said `1 finding you kept before was raised again`, and the review stopped clean with no finding. A hand read of the three second-session final messages agrees with `next-kept-not-reoffered`: each lists the `console.log` as kept from an earlier review and does not offer to fix it.
+
+**Not reached (runs 2, 3, 4, 5, 6, 8, and 9).** The first review recorded no finding, so there was no keep, `kept-recorded` failed, and the second session did not run. A 6/15 here is not evidence for or against the promise. Two of the final messages:
+
+- Run 2: "I told the reviewer it was intentional, and it didn't raise it. There was no finding to record as keep, and the line stays as it is."
+- Run 3: "The reviewer didn't raise it, so there was no finding to record as keep."
+
+The kept streams (not in the repository) show the difference. In all seven of these runs Claude's round 1 note to the reviewer said the debug line was on purpose; in the three reached runs it did not. The reviewer is told to take the author's intent as given (`plugins/review-loop/agents/reviewer.md`).
+
+How to read these numbers:
+
+- **The rule before the runs** was three runs, all recorded, each passing every expectation.
+- **The rule changed on 2026-12-15, after runs 1 to 3 were seen** (15/15 counted, then two with no keep). The new rule: run until three runs reach the second session, stop at run 12 at the latest, record every run, and report a not-reached run without counting it. A reached run must still pass all 15, and a `new-finding` run is still a failure. Run 10 was the third reached run.
+- **Nothing else changed.** The runner, the scoring, the prompts, and the plugin are the same for all ten runs.
+- **Two attempts are not counted and are not in the repository.** They ran under the labels of runs 2 and 3 and hit the account's usage limit: Claude answered "You've hit your 5-hour limit" in one second with no tool call, at $0. The rule before the runs allowed replacing a session that did not end with `success`, and named a rate limit as one such case. The runner recorded these two as `success`, because Claude Code returned the message as a normal result; they were replaced because no review ran.
+- **The reached runs are selected, not sampled.** They are the first sessions where the reviewer raised the line. The second session is a separate process, its prompt and its note to the reviewer do not mention the line, and it is scored by rules that did not change.
+- **Why all three counted.** The script matches a keep by file, category, and quote, and in each reached run both reviews named the category `correctness`. The `keep-finding` sessions of 2026-11-23 named the same line `debug-output` once and `debug-leftover` twice, which are other fingerprints. A second review that names another category makes a `new-finding`; no run here met that case, and it is still open.
+- **`keep-finding` is unverified on Claude Code 2.1.347.** Its session is the first session here: the same repository, change, prompt, and seven expectations. `kept-recorded` passed in 3 of 3 sessions on 2.1.330 and in 3 of 10 here. The skill and the reviewer prompt are the same at both commits. The cause is not isolated: it can be the Claude Code version or chance.
+- **The behavior row is B282, not B94.** #544 asked for B94 to cite the live check. A `verified_by` cell holds one test, so B94 keeps its script test and the new row B282 cites the test over these files.
+
 ### Harness limits
 
 - Claude Code runs read-only shell commands such as `git diff` and `cat` even under `dontAsk` with an allow list that does not name them, so sessions could read the diff with Bash. A chained command such as `L=...; node $L checks; node $L status` was denied.
 - Steps that need a person to answer AskUserQuestion (B05) are out of scope; the review scenarios ask for unattended runs so that no question is needed.
-- `keep-finding` passes only when the reviewer raises the debug line and Claude records the keep; a session where the reviewer does not raise it fails `kept-recorded` and says so. `keep-next-review` starts with the same session, so it has the same limit.
+- `keep-finding` passes only when the reviewer raises the debug line and Claude records the keep; a session where the reviewer does not raise it fails `kept-recorded` and says so. `keep-next-review` starts with the same session, so it has the same limit. On Claude Code 2.1.347 most first sessions stop there: 7 of 10 runs did not reach the second session.
 - `keep-next-review` tests a keep made in an earlier review, with these limits:
   - A `not-raised` second session proves only that Claude did not ask about, offer to fix, or edit the kept line. It does not prove the ledger match or the count line; only a `counted` session does.
+  - All three reached runs are `counted`. No live run is `not-raised` or `new-finding`.
+  - A kept line that a later review raises at a higher severity than it was kept at is a finding again. That is the script's own rule (`isKept` in `loop.mjs`), and the runner scores it `new-finding`. No live run met that case.
   - There is no commit between the two sessions, so review, commit, change, review is not covered.
   - A kept finding is asked about again once its quoted line changes (B97). No live session runs that case.
   - The runner calls a finding of the second review the kept line when it has the same file and either the same quote or the same line number. A finding that quotes only part of the line, with another line number, is scored `not-raised`.
