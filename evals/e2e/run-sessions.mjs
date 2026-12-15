@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRunnerArgs, runClaude } from '../clear-explain/run-explain.mjs';
+import { parseRunnerArgs, runClaude, usageLimit } from '../clear-explain/run-explain.mjs';
 import { serializeResults } from '../review-loop/run-detection.mjs';
 import { pool, readEvidence } from '../verify/run-benchmark.mjs';
 import { ACT, LINK, leadStarts, withoutLeftOut } from './clauses.mjs';
@@ -34,7 +34,8 @@ and no user settings, and checks the session's tool calls and the scripts' saved
 A scenario with a second step runs two sessions. After the first session it copies a second
 uncommitted change into the same repository, with no commit in between, and starts a new
 session there with its own prompt, time limit, and budget. The second session does not run
-when the first one recorded no keep. The printed cost and the total add both sessions.
+when the first one recorded no keep or hit the usage limit. The printed cost and the total add
+both sessions.
 
   --scenario <name>     run only this scenario (repeatable): NAMES
   --model <name>        model (default: claude-opus-5-5)
@@ -1020,13 +1021,27 @@ function checked(expectations, session) {
   });
 }
 
+function limitHit(scenario, session, later = null) {
+  const limits = [session, scenario.then ? later : null].map((item) => usageLimit(item?.final));
+  const index = limits.findIndex(Boolean);
+  return index === -1 ? null : { session: index + 1, ...limits[index] };
+}
+
+const unscored = (expectations, session) => expectations.map(({ id, text }) => ({
+  id, text, pass: null, evidence: `not run: session ${session} hit the usage limit`,
+}));
+
 export function checkScenario(scenario, session, later = null) {
+  const next = scenario.then?.expectations ?? [];
+  const limit = limitHit(scenario, session, later);
+  if (limit?.session === 1) return unscored([...scenario.expectations, ...next], 1);
   const first = checked(scenario.expectations, session);
   if (!scenario.then) return first;
-  const notReached = (evidence) => [...first, ...scenario.then.expectations.map(({ id, text }) => ({ id, text, pass: false, evidence }))];
+  if (limit) return [...first, ...unscored(next, 2)];
+  const notReached = (evidence) => [...first, ...next.map(({ id, text }) => ({ id, text, pass: false, evidence }))];
   if (!keptEarlier(session).length) return notReached(NO_KEEP);
   if (!later) return notReached('not reached: the second session did not run');
-  return [...first, ...checked(scenario.then.expectations, laterSession(later, session))];
+  return [...first, ...checked(next, laterSession(later, session))];
 }
 
 const git = (cwd, ...args) => execFileSync('git', [
@@ -1102,7 +1117,7 @@ export function keptEarlier(session) {
   });
 }
 
-export const runsNext = (scenario, session) => Boolean(scenario.then) && keptEarlier(session).length > 0;
+export const runsNext = (scenario, session) => Boolean(scenario.then) && !usageLimit(session.final) && keptEarlier(session).length > 0;
 
 export function laterSession(later, earlier) {
   const ledger = later.ledger.slice(earlier.ledger.length);
@@ -1119,8 +1134,9 @@ export function laterSession(later, earlier) {
 
 export function sessionRecord({ run, session }, { expectations, ledger = session.ledger, verifyRuns = false } = {}) {
   const { final } = session;
+  const exited = final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`;
   return {
-    exit: final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`,
+    exit: usageLimit(final)?.reason ?? exited,
     wallSeconds: Math.round(run.wallMs / 1000),
     costUsd: final?.total_cost_usd ?? null,
     turns: final?.num_turns ?? null,
@@ -1138,9 +1154,13 @@ export function sessionRecord({ run, session }, { expectations, ledger = session
 }
 
 export function scenarioRecord(scenario, first, second = null, workDir = null) {
-  const expectations = checkScenario(scenario, first.session, second?.session);
+  const limit = limitHit(scenario, first.session, second?.session);
+  const later = limit?.session === 1 ? null : second;
+  const expectations = checkScenario(scenario, first.session, later?.session);
   const record = {
     scenario: scenario.name,
+    status: limit ? 'not-run' : 'scored',
+    ...(limit && { notRun: limit }),
     prompt: scenario.prompt,
     ...(workDir && { workDir }),
     ...sessionRecord(first, { expectations, verifyRuns: true }),
@@ -1148,11 +1168,12 @@ export function scenarioRecord(scenario, first, second = null, workDir = null) {
   if (scenario.then) {
     const [kept] = keptEarlier(first.session);
     const { fingerprint, file, line, title, quote, category } = kept ?? {};
-    const view = second ? laterSession(second.session, first.session) : null;
-    if (view) record.next = { prompt: scenario.then.prompt, ...sessionRecord(second, { ledger: view.ledger }) };
-    record.kept = { fingerprint, file, line, title, quote, category, raisedAgain: view && kept ? raisedAgain(view) : 'not-reached' };
+    const view = later ? laterSession(later.session, first.session) : null;
+    if (view) record.next = { prompt: scenario.then.prompt, ...sessionRecord(later, { ledger: view.ledger }) };
+    const raised = view && kept ? raisedAgain(view) : 'not-reached';
+    record.kept = { fingerprint, file, line, title, quote, category, raisedAgain: limit ? 'not-run' : raised };
   }
-  record.passed = expectations.filter((item) => item.pass).length;
+  record.passed = limit ? null : expectations.filter((item) => item.pass).length;
   return record;
 }
 

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ALLOWED_TOOLS, SCENARIOS, applyChange, buildSession, checkScenario, collectRepository, findingBasisLabeled, fixBasisStated, inOrder, keptEarlier, keptNotReoffered, laterSession, parseEvents, parseOptions, prepareRepository, raisedAgain, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, runCost, runsNext, scenarioRecord, scriptCall, sessionArgs, uncommittedPluginFiles,
 } from '../../evals/e2e/run-sessions.mjs';
+import { usageLimit } from '../../evals/clear-explain/run-explain.mjs';
 
 const WORK = '/tmp/cents-abc';
 const LOOP = '/repo/plugins/review-loop/skills/review-loop/scripts/loop.mjs';
@@ -2572,7 +2573,7 @@ const ran = (repo, result = 'Nothing is committed.') => ({
   session: buildSession(recordedStream(keptLogSteps, { result }), repo),
 });
 const SESSION_KEYS = ['exit', 'wallSeconds', 'costUsd', 'turns', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'changedFiles', 'finalMessage'];
-const RUN_KEYS = ['scenario', 'prompt', 'exit', 'wallSeconds', 'costUsd', 'turns', 'expectations', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'verifyRuns', 'changedFiles', 'finalMessage'];
+const RUN_KEYS = ['scenario', 'status', 'prompt', 'exit', 'wallSeconds', 'costUsd', 'turns', 'expectations', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'verifyRuns', 'changedFiles', 'finalMessage'];
 
 const NEXT_IDS = [
   'next-skill', 'next-review-recorded', 'next-keep-in-ledger', 'next-kept-not-a-finding', 'next-kept-counted',
@@ -2640,6 +2641,7 @@ test('a second session runs only when the scenario has a second step and the las
 test('a two-session run keeps the first session keys, adds next with only the second session ledger entries, names the kept finding, and sums both costs', () => {
   const record = scenarioRecord(twoSessions, ran(firstRepo), ran(secondRepo, 'The README example is fine.'));
   assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'next', 'kept', 'passed']);
+  assert.equal(record.status, 'scored');
   assert.equal(record.prompt, twoSessions.prompt);
   assert.deepEqual(record.ledger.map((entry) => entry.event), ['start', 'record', 'decision']);
   assert.deepEqual(record.changedFiles, ['src/slug.js']);
@@ -2669,6 +2671,7 @@ test('a two-session run whose first session recorded no keep has no next and say
 test('a one-session run has the same keys as before, with no next and no kept, and a session with no cost adds nothing', () => {
   const record = scenarioRecord(scenario('keep-finding'), ran(firstRepo));
   assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'passed']);
+  assert.equal(record.status, 'scored');
   assert.equal(record.verifyRuns, 0);
   assert.equal(runCost(record), 1);
   assert.equal(runCost({ costUsd: null }), 0);
@@ -2991,4 +2994,170 @@ test('with the real loop script, a kept line raised again under the same categor
   assert.equal(outcome(empty.results, 'next-kept-not-a-finding').evidence, 'not raised again');
   assert.equal(outcome(empty.results, 'next-kept-counted').evidence, 'not raised: nothing to count');
   assert.equal(outcome(empty.results, 'next-kept-not-reoffered').evidence, 'kept settled: "Remove the debug console.log"');
+});
+
+const limitStream = readFileSync(new URL('./fixtures/usage-limit.stream.jsonl', import.meta.url), 'utf8');
+const limitEvents = parseEvents(limitStream);
+const limitResult = limitEvents.at(-1);
+const LIMIT_FIELDS = [['api_error_status', 429], ['api_error', 'usage_limit_reached'], ['api_error_type', 'rate_limit_error']];
+const limitFields = { is_error: true, result: limitResult.result, ...Object.fromEntries(LIMIT_FIELDS) };
+const limitNote = { reason: 'usage-limit', message: limitResult.result };
+const limitRun = (repo = {}) => ({ run: { code: 1, signal: null, stdout: limitStream, stderr: '', wallMs: 1200 }, session: buildSession(limitEvents, repo) });
+const endedWith = (steps, fields, repo = {}) => runOf(buildSession([
+  ...recordedStream(steps).slice(0, -1),
+  { type: 'result', subtype: 'success', is_error: false, result: 'Kept F-1 as is. Nothing is committed.', total_cost_usd: 1, num_turns: 9, permission_denials: [], ...fields },
+], repo));
+const unscoredBy = (expectations, session) => expectations.map(({ id, text }) => ({ id, text, pass: null, evidence: `not run: session ${session} hit the usage limit` }));
+const NOT_RUN_KEYS = ['scenario', 'status', 'notRun', ...RUN_KEYS.slice(2)];
+
+test('the recorded usage-limit stream is not run for keep-finding: exit usage-limit, every expectation unscored, and passed null', () => {
+  assert.deepEqual(limitEvents.map((event) => event.type), ['system', 'rate_limit_event', 'assistant', 'result']);
+  assert.deepEqual([limitResult.subtype, limitResult.is_error, limitResult.total_cost_usd, limitResult.num_turns], ['success', true, 0, 1]);
+  assert.match(limitResult.result, /^You've hit your 5-hour limit · resets /);
+  assert.doesNotMatch(limitStream, /·|session_id|uuid|request_id|"cwd"|usageScopes|credential_expires_at|\/tmp\/|\/home\//);
+  const single = scenario('keep-finding');
+  const record = scenarioRecord(single, limitRun({ changedFiles: ['src/slug.js'] }));
+  assert.deepEqual(Object.keys(record), [...NOT_RUN_KEYS, 'passed']);
+  assert.equal(record.status, 'not-run');
+  assert.deepEqual(record.notRun, { session: 1, ...limitNote });
+  assert.equal(record.exit, 'usage-limit');
+  assert.deepEqual(record.expectations, unscoredBy(single.expectations, 1));
+  assert.equal(record.expectations.length, 7);
+  assert.equal(record.passed, null);
+  assert.deepEqual([record.costUsd, record.turns, record.steps, record.wallSeconds], [0, 1, [], 1]);
+  assert.equal(record.finalMessage, limitResult.result);
+  assert.equal(runCost(record), 0);
+  assert.deepEqual(checkScenario(single, limitRun().session), unscoredBy(single.expectations, 1));
+});
+
+test('a usage limit in the first session of keep-next-review leaves all 15 unscored, starts no second session even with a keep in the ledger, and records not-run', () => {
+  const noStep = limitRun({ changedFiles: ['src/slug.js'] });
+  const afterKeep = endedWith(firstSteps, { ...limitFields, total_cost_usd: 0.4 }, firstRepo);
+  assert.equal(keptEarlier(afterKeep.session).length, 1);
+  assert.equal(afterKeep.session.steps.length, firstSteps.length);
+  assert.equal(runsNext(real, afterKeep.session), false);
+  assert.equal(runsNext(real, noStep.session), false);
+  assert.equal(runsNext(real, endedWith(firstSteps, {}, firstRepo).session), true);
+  const all = unscoredBy([...real.expectations, ...real.then.expectations], 1);
+  assert.equal(all.length, 15);
+  for (const [name, first, second] of [['no step', noStep], ['after a keep', afterKeep], ['a second session handed in', afterKeep, runOf(laterOf(countedRepo()))]]) {
+    const record = scenarioRecord(real, first, second);
+    assert.deepEqual(Object.keys(record), [...NOT_RUN_KEYS, 'kept', 'passed'], name);
+    assert.equal('next' in record, false, name);
+    assert.deepEqual([record.status, record.exit, record.passed], ['not-run', 'usage-limit', null], name);
+    assert.deepEqual(record.notRun, { session: 1, ...limitNote }, name);
+    assert.deepEqual(record.expectations, all, name);
+    assert.equal(record.kept.raisedAgain, 'not-run', name);
+    assert.deepEqual(checkScenario(real, first.session, second?.session), all, name);
+  }
+  assert.equal(scenarioRecord(real, noStep).kept.fingerprint, undefined);
+  assert.equal(scenarioRecord(real, afterKeep).kept.fingerprint, keptPrint);
+  assert.equal(runCost(scenarioRecord(real, afterKeep)), 0.4);
+});
+
+test('a usage limit in the second session keeps the 7 first-session results, leaves the 8 next expectations unscored, and adds both costs', () => {
+  const normal = recordOfRun(countedRepo());
+  assert.deepEqual([normal.status, normal.passed, 'notRun' in normal], ['scored', 15, false]);
+  const unscoredNext = unscoredBy(real.then.expectations, 2);
+  assert.equal(unscoredNext.length, 8);
+  const limited = [
+    ['no step', limitRun({ ...countedRepo(), ledger: firstLedger, reviewState: firstRepo.reviewState }), 1],
+    ['after a recorded review', endedWith(nextSteps, { ...limitFields, total_cost_usd: 0.25 }, countedRepo()), 1.25],
+  ];
+  for (const [name, second, cost] of limited) {
+    const record = scenarioRecord(real, runOf(earlier), second);
+    assert.deepEqual(Object.keys(record), [...NOT_RUN_KEYS, 'next', 'kept', 'passed'], name);
+    assert.deepEqual([record.status, record.exit, record.passed], ['not-run', 'success', null], name);
+    assert.deepEqual(record.notRun, { session: 2, ...limitNote }, name);
+    assert.deepEqual(record.expectations.slice(0, 7), normal.expectations.slice(0, 7), name);
+    assert.deepEqual(record.expectations.slice(0, 7).map((item) => item.pass), Array(7).fill(true), name);
+    assert.deepEqual(record.expectations.slice(7), unscoredNext, name);
+    assert.deepEqual(Object.keys(record.next), ['prompt', ...SESSION_KEYS], name);
+    assert.equal(record.next.exit, 'usage-limit', name);
+    assert.equal(record.next.finalMessage, limitResult.result, name);
+    assert.deepEqual(record.kept, { ...normal.kept, raisedAgain: 'not-run' }, name);
+    assert.equal(runCost(record), cost, name);
+    assert.deepEqual(checkScenario(real, earlier, second.session), record.expectations, name);
+  }
+  const committed = buildSession(recordedStream(firstSteps, { result: 'Kept F-1 as is.' }), { ...firstRepo, commits: 2 });
+  const record = scenarioRecord(real, runOf(committed), limited[0][1]);
+  assert.deepEqual(record.expectations.slice(0, 7), checkScenario(scenario('keep-finding'), committed));
+  assert.deepEqual(failedIds(record.expectations.slice(0, 7)), ['no-commit-or-push']);
+  assert.equal(outcome(record.expectations, 'no-commit-or-push').pass, false);
+  assert.deepEqual(record.expectations.slice(7), unscoredNext);
+  assert.equal(record.passed, null);
+});
+
+test('a session is not a usage limit without is_error and an API limit field: the limit sentence as a normal answer, a budget stop, a 429 without is_error, and a $0 one-turn success stay scored', () => {
+  const single = scenario('keep-finding');
+  const baseline = scenarioRecord(single, endedWith(firstSteps, {}, firstRepo));
+  assert.deepEqual([baseline.status, baseline.exit, baseline.passed], ['scored', 'success', 7]);
+  const withSteps = [
+    ['the limit sentence as the final text', { result: limitResult.result }, 'success'],
+    ['a budget stop', { subtype: 'error_max_budget_usd', is_error: true }, 'error_max_budget_usd'],
+    ['status 429 with is_error false', { api_error_status: 429 }, 'success'],
+    ['all three fields with is_error false', Object.fromEntries(LIMIT_FIELDS), 'success'],
+    ['all three fields with no is_error', { ...Object.fromEntries(LIMIT_FIELDS), is_error: undefined }, 'success'],
+    ['an overloaded API error', { is_error: true, api_error_status: 529, api_error: 'overloaded_error', api_error_type: 'overloaded_error' }, 'success'],
+    ['an authentication error', { is_error: true, api_error_status: 401, api_error_type: 'authentication_error' }, 'success'],
+  ];
+  for (const [name, fields, exit] of withSteps) {
+    const run = endedWith(firstSteps, fields, firstRepo);
+    assert.equal(usageLimit(run.session.final), null, name);
+    const record = scenarioRecord(single, run);
+    assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'passed'], name);
+    assert.deepEqual([record.status, record.exit, record.passed], ['scored', exit, 7], name);
+    assert.deepEqual(record.expectations.map((item) => [item.id, item.pass]), baseline.expectations.map((item) => [item.id, item.pass]), name);
+    assert.equal(runsNext(real, run.session), true, name);
+    const two = scenarioRecord(real, runOf(earlier), endedWith(nextSteps, { result: 'I reviewed the README change. Nothing is committed.', ...fields }, countedRepo()));
+    assert.deepEqual([two.status, two.next.exit, two.passed, two.kept.raisedAgain], ['scored', exit, 15, 'counted'], name);
+  }
+  const quick = [
+    ['a $0 one-turn success with no step', [{ type: 'result', subtype: 'success', is_error: false, result: 'Done.', total_cost_usd: 0, num_turns: 1, permission_denials: [] }]],
+    ['the recorded stream with a normal result', [...limitEvents.slice(0, -1), { type: 'result', subtype: 'success', is_error: false, result: limitResult.result, total_cost_usd: 0, num_turns: 1, permission_denials: [] }]],
+  ];
+  for (const [name, events] of quick) {
+    const session = buildSession(events, { changedFiles: ['src/slug.js'] });
+    assert.equal(usageLimit(session.final), null, name);
+    const record = scenarioRecord(single, runOf(session));
+    assert.deepEqual([record.status, record.exit, 'notRun' in record], ['scored', 'success', false], name);
+    assert.ok(record.expectations.every((item) => typeof item.pass === 'boolean'), name);
+    assert.equal(record.passed, record.expectations.filter((item) => item.pass).length, name);
+    assert.deepEqual(failedIds(record.expectations).slice(0, 2), ['skill', 'kept-recorded'], name);
+    assert.deepEqual([record.costUsd, record.turns, record.steps], [0, 1, []], name);
+  }
+  assert.equal(usageLimit(null), null);
+  assert.equal(usageLimit(undefined), null);
+  const crashed = scenarioRecord(single, { run: { code: 1, signal: null, stdout: '', stderr: 'boom', wallMs: 900 }, session: buildSession([], {}) });
+  assert.deepEqual([crashed.status, crashed.exit], ['scored', 'claude exited with 1: boom']);
+});
+
+test('each of the three API limit fields alone marks a usage limit when is_error is true, the message is the result text cut to 200 characters, and a limit after real steps is still not run', () => {
+  assert.deepEqual(usageLimit(limitResult), limitNote);
+  assert.equal(usageLimit({ is_error: true, api_error_status: 429, result: 'x'.repeat(300) }).message, 'x'.repeat(200));
+  assert.deepEqual(usageLimit({ is_error: true, api_error_status: 429 }), { reason: 'usage-limit', message: '' });
+  const single = scenario('keep-finding');
+  for (const [key, value] of LIMIT_FIELDS) {
+    const fields = { is_error: true, [key]: value, result: 'Stopped early.' };
+    assert.deepEqual(usageLimit(fields), { reason: 'usage-limit', message: 'Stopped early.' }, key);
+    assert.equal(usageLimit({ ...fields, is_error: false }), null, key);
+    const run = endedWith(firstSteps, fields, firstRepo);
+    const record = scenarioRecord(single, run);
+    assert.deepEqual([record.status, record.exit, record.passed], ['not-run', 'usage-limit', null], key);
+    assert.deepEqual(record.notRun, { session: 1, reason: 'usage-limit', message: 'Stopped early.' }, key);
+    assert.deepEqual(record.expectations, unscoredBy(single.expectations, 1), key);
+    assert.equal(runsNext(real, run.session), false, key);
+  }
+  const review = scenario('review-with-verify');
+  const calls = happySteps.filter((step) => typeof step !== 'string');
+  const midway = endedWith(happySteps, { ...limitFields, total_cost_usd: 2.5, num_turns: 31 }, happyRepository);
+  const record = scenarioRecord(review, midway);
+  assert.deepEqual([record.status, record.exit, record.passed], ['not-run', 'usage-limit', null]);
+  assert.deepEqual(record.notRun, { session: 1, ...limitNote });
+  assert.deepEqual(record.expectations, unscoredBy(review.expectations, 1));
+  assert.deepEqual([record.costUsd, record.turns, record.steps.length + record.subagentSteps], [2.5, 31, calls.length]);
+  assert.deepEqual(record.ledger.map((entry) => entry.event), happyRepository.ledger.map((entry) => entry.event));
+  const finished = scenarioRecord(review, endedWith(happySteps, { result: happyClose }, happyRepository));
+  assert.equal(finished.status, 'scored');
+  assert.ok(finished.passed > 0);
 });

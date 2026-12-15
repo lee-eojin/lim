@@ -317,6 +317,12 @@ export function parseStream(stdout) {
   return { result: events.findLast((event) => event.type === 'result'), skills, reads };
 }
 
+export function usageLimit(result) {
+  if (result?.is_error !== true) return null;
+  const limited = result.api_error_status === 429 || result.api_error === 'usage_limit_reached' || result.api_error_type === 'rate_limit_error';
+  return limited ? { reason: 'usage-limit', message: String(result.result ?? '').slice(0, 200) } : null;
+}
+
 function tokenUsage(output) {
   const usage = output?.usage ?? {};
   const input = usage.input_tokens ?? 0;
