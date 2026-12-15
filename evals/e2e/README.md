@@ -51,7 +51,7 @@ In the results file the second session is under `next` and the kept finding is u
 
 - `counted`: the reviewer raised it again, the script matched it to the keep in the ledger, and it made no finding. `next-kept-counted` then needs the line `1 finding you kept before was raised again` in the report.
 - `not-raised`: the reviewer did not raise it. The run can still pass; the harness limits say what that proves.
-- `new-finding`: a finding of the second review is on the kept line. `next-kept-not-a-finding` and `next-kept-counted` fail, and the evidence has both fingerprints. The script matches a keep by file, category, and quote, so a reviewer that names another category gets here.
+- `new-finding`: a finding of the second review is on the kept line. `next-kept-not-a-finding` and `next-kept-counted` fail, and the evidence has both fingerprints. The script matches a keep by file and quoted line, so a reviewer that names another category does not get here. A finding gets here when its severity is higher than the keep's, when its quoted text is in the file more than once, or when it has the kept line number with another quote or none.
 - `not-reached`: the second session did not run.
 
 With `--keep` the second session's stream is `<folder>.next.stream.jsonl`.
@@ -184,7 +184,8 @@ How to read these numbers:
 - **Nothing else changed.** The runner, the scoring, the prompts, and the plugin are the same for all ten runs.
 - **Two attempts are not counted and are not in the repository.** They ran under the labels of runs 2 and 3 and hit the account's usage limit: Claude answered "You've hit your 5-hour limit" in one second with no tool call, at $0. The rule before the runs allowed replacing a session that did not end with `success`, and named a rate limit as one such case. The runner recorded these two as `success`, because Claude Code returned the message as a normal result; they were replaced because no review ran.
 - **The reached runs are selected, not sampled.** They are the first sessions where the reviewer raised the line. The second session is a separate process, its prompt and its note to the reviewer do not mention the line, and it is scored by rules that did not change.
-- **Why all three counted.** The script matches a keep by file, category, and quote, and in each reached run both reviews named the category `correctness`. The `keep-finding` sessions of 2026-11-23 named the same line `debug-output` once and `debug-leftover` twice, which are other fingerprints. A second review that names another category makes a `new-finding`; no run here met that case, and it is still open.
+- **Why all three counted.** The saved runs predate the fix for #546. The script then matched a keep by file, category, and quote, and in each reached run both reviews named the category `correctness`. The `keep-finding` sessions of 2026-11-23 named the same line `debug-output` once and `debug-leftover` twice, which are other fingerprints. A second review that named another category then made a `new-finding`; no run here met that case.
+- **What changed after these runs.** The script now matches a keep by file and quoted line, so a second review that names another category is `counted`. Script tests cover that (B283), and B284 to B287 cover the rules around it. No live run has been made since the fix, so that case is unverified in a live session. The saved result files are unchanged.
 - **`keep-finding` is unverified on Claude Code 2.1.347.** Its session is the first session here: the same repository, change, prompt, and seven expectations. `kept-recorded` passed in 3 of 3 sessions on 2.1.330 and in 3 of 10 here. The skill and the reviewer prompt are the same at both commits. The cause is not isolated: it can be the Claude Code version or chance.
 - **The behavior row is B282, not B94.** #544 asked for B94 to cite the live check. A `verified_by` cell holds one test, so B94 keeps its script test and the new row B282 cites the test over these files.
 
@@ -196,7 +197,8 @@ How to read these numbers:
 - `keep-next-review` tests a keep made in an earlier review, with these limits:
   - A `not-raised` second session proves only that Claude did not ask about, offer to fix, or edit the kept line. It does not prove the ledger match or the count line; only a `counted` session does.
   - All three reached runs are `counted`. No live run is `not-raised` or `new-finding`.
-  - A kept line that a later review raises at a higher severity than it was kept at is a finding again. That is the script's own rule (`isKept` in `loop.mjs`), and the runner scores it `new-finding`. No live run met that case.
+  - All three reached runs predate the fix for #546, and in each both reviews named the same category. No live run shows a keep matched under another category.
+  - A kept line is a finding again when a later review raises it at a higher severity than it was kept at, or when its quoted text is in the file more than once. Those are the script's own rules (`isKept` in `loop.mjs`), and the runner scores both `new-finding`. No live run met either case.
   - There is no commit between the two sessions, so review, commit, change, review is not covered.
   - A kept finding is asked about again once its quoted line changes (B97). No live session runs that case.
   - The runner calls a finding of the second review the kept line when it has the same file and either the same quote or the same line number. A finding that quotes only part of the line, with another line number, is scored `not-raised`.

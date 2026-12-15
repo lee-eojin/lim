@@ -8,7 +8,7 @@ Claude asks once, at the end, with every P3 to P5 and any P1 or P2 still open. F
 
 | Choice | What happens |
 |---|---|
-| Keep as is | Nothing changes. A later review does not ask about it again until its quoted line changes. |
+| Keep as is | Nothing changes. A later review does not ask about it again until its quoted line changes. A keep is identified by its file and quoted line, not by the kind the reviewer names, so another finding on that line counts as kept unless its severity is higher. |
 | Fix this time only | Claude fixes it. A P1 or P2 gets a regression test, proven like F-1 on the previous page. |
 | Make it a rule | Claude fixes it and drafts a lint rule or a test that catches the same mistake, then proves the draft. |
 
