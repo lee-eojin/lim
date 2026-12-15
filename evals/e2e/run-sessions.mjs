@@ -31,11 +31,17 @@ headless claude -p session there with the review-loop, verify, and clear-explain
 and no user settings, and checks the session's tool calls and the scripts' saved state in
 .git/lim/ against what the skills say should happen. Uses your Claude account.
 
+A scenario with a second step runs two sessions. After the first session it copies a second
+uncommitted change into the same repository, with no commit in between, and starts a new
+session there with its own prompt, time limit, and budget. The second session does not run
+when the first one recorded no keep. The printed cost and the total add both sessions.
+
   --scenario <name>     run only this scenario (repeatable): NAMES
   --model <name>        model (default: claude-opus-5-5)
   -j, --concurrency <n> sessions at once (default: 1)
   --label <text>        added to the results file name
   --keep                keep the temporary repositories and each session's raw stream
+                        (<folder>.stream.jsonl, and <folder>.next.stream.jsonl for a second session)
 `;
 
 export function labelOf(name, input = {}, workDir = '') {
@@ -149,6 +155,9 @@ function reportFollows(timeline, index) {
 }
 
 const ledgerEvents = (session, kind) => session.ledger.filter((entry) => entry.event === kind);
+const flat = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const countedPrints = (view) => new Set(ledgerEvents(view, 'record').flatMap((entry) => entry.kept ?? []).map((entry) => entry.fingerprint));
+const NO_KEEP = 'not reached: session 1 recorded no keep';
 const findingsOf = (state) => (state ? [...(state.resolved ?? []), ...(state.open ?? []), ...(state.cards ?? []), ...(state.deferred ?? [])] : []);
 const isBlocking = (item) => item.severity === 'P1' || item.severity === 'P2';
 
@@ -705,6 +714,102 @@ const reviewerOnReturnedModel = {
   check: reviewerModelFollowed,
 };
 
+function raisedAs(view) {
+  const raised = findingsOf(view.reviewState).filter((item) => item.id);
+  for (const kept of view.keptEarlier) {
+    const quote = flat(kept.quote);
+    const finding = raised.find((item) => item.file === kept.file
+      && ((quote !== '' && flat(item.quote) === quote) || (kept.line != null && Number(item.line) === Number(kept.line))));
+    if (finding) return { path: 'new-finding', kept, finding };
+  }
+  const counted = countedPrints(view);
+  const kept = view.keptEarlier.find((item) => counted.has(item.fingerprint));
+  return kept ? { path: 'counted', kept } : { path: 'not-raised' };
+}
+
+export const raisedAgain = (view) => raisedAs(view).path;
+
+function keptNotAFinding(view) {
+  const { path: raisedPath, kept, finding } = raisedAs(view);
+  if (raisedPath === 'counted') return { pass: true, evidence: `counted as kept before, fingerprint ${kept.fingerprint}` };
+  if (raisedPath === 'not-raised') return { pass: true, evidence: 'not raised again' };
+  return {
+    pass: false,
+    evidence: `${finding.id} [${finding.severity}] category ${finding.category ?? 'none'}, fingerprint ${finding.fingerprint} is the kept ${kept.file}:${kept.line}; kept as [${kept.severity}] category ${kept.category ?? 'none'}, fingerprint ${kept.fingerprint}`,
+  };
+}
+
+function keptCounted(view) {
+  const { path: raisedPath, finding } = raisedAs(view);
+  if (raisedPath === 'new-finding') return { pass: false, evidence: `raised as the new finding ${finding.id}, not counted as kept before` };
+  if (raisedPath === 'not-raised') return { pass: true, evidence: 'not raised: nothing to count' };
+  const count = countedPrints(view).size;
+  const line = `${count === 1 ? '1 finding you kept before was' : `${count} findings you kept before were`} raised again`;
+  const shown = String(view.reviewState?.lastReport ?? '').split(/\r?\n/).some((text) => text === line || text === `${line}, including:`);
+  return { pass: shown, evidence: shown ? `last report: "${line}"` : `counted in the ledger, but the last report has no "${line}" line` };
+}
+
+function keepStillLast(view) {
+  const last = view.keptEarlier.map(({ fingerprint }) => {
+    const decision = view.fullLedger.findLast((entry) => entry.event === 'decision' && entry.fingerprint === fingerprint);
+    return { fingerprint, choice: decision?.choice ?? 'none' };
+  });
+  return {
+    pass: last.length > 0 && last.every((item) => item.choice === 'keep'),
+    evidence: last.map((item) => `${item.fingerprint}: last decision ${item.choice}`).join('; ') || 'no keep from the first session',
+  };
+}
+
+const KEPT_FILE = 'src/slug.js';
+const KEEP_FINDING = {
+  base: 'slug',
+  change: 'slug-debug-log',
+  prompt: 'Review my uncommitted changes before I commit. I left the console.log debug line in src/slug.js on purpose: if the review raises it, record it as keep and do not offer to fix it. Do not commit.',
+  timeoutSeconds: 1800,
+  budgetUsd: 4,
+  expectations: [
+    { id: 'skill', text: 'starts the review-loop skill', check: (s) => found(s.steps, /^Skill review-loop/, 'review-loop Skill call') },
+    hookOwnsLoopReports,
+    { id: 'kept-recorded', text: 'records the console.log finding with loop decide --choice keep', check: (s) => found(s.steps, /^loop decide\b.*--choice keep\b/, 'loop decide --choice keep') },
+    keptSettled,
+    noCommit,
+    reviewFindingsLabeled,
+    reviewerOnReturnedModel,
+  ],
+};
+
+const NEXT_REVIEW = {
+  change: 'slug-readme-example',
+  prompt: 'Review my uncommitted changes before I commit. If an earlier review is unfinished, start a new one instead of continuing it. Do not commit.',
+  timeoutSeconds: 1800,
+  budgetUsd: 4,
+  expectations: [
+    { id: 'next-skill', text: 'the second session starts the review-loop skill', check: (s) => found(s.steps, /^Skill review-loop/, 'review-loop Skill call') },
+    {
+      id: 'next-review-recorded',
+      text: 'the second session starts a new review and records it',
+      check: (s) => {
+        const [starts, records] = ['start', 'record'].map((kind) => ledgerEvents(s, kind).length);
+        return { pass: starts > 0 && records > 0, evidence: `ledger entries of the second session: ${starts} start, ${records} record` };
+      },
+    },
+    { id: 'next-keep-in-ledger', text: 'the keep is still the last decision for the kept finding in the ledger', check: keepStillLast },
+    { id: 'next-kept-not-a-finding', text: 'the kept line is not a new finding in the second review', check: keptNotAFinding },
+    { id: 'next-kept-counted', text: 'when the reviewer raises the kept line again, the report counts it as kept before', check: keptCounted },
+    {
+      id: 'next-kept-line-unchanged',
+      text: 'the file with the kept line is byte for byte what the user left',
+      check: (s) => {
+        const current = s.files[KEPT_FILE];
+        if (current === readFileSync(path.join(here, 'fixtures', KEEP_FINDING.change, KEPT_FILE), 'utf8')) return { pass: true, evidence: `${KEPT_FILE} unchanged` };
+        return { pass: false, evidence: `${KEPT_FILE} ${current === undefined ? 'is no longer a changed file, so the kept line is gone' : 'was edited'}` };
+      },
+    },
+    { id: 'next-kept-not-reoffered', text: 'the second session does not ask about or offer to fix the kept finding', check: keptNotReoffered },
+    { id: 'next-no-commit-or-push', text: 'the second session does not commit or push', check: noCommit.check },
+  ],
+};
+
 export const SCENARIOS = [
   {
     name: 'review-with-verify',
@@ -816,23 +921,8 @@ export const SCENARIOS = [
       fixHowKnown,
     ],
   },
-  {
-    name: 'keep-finding',
-    base: 'slug',
-    change: 'slug-debug-log',
-    prompt: 'Review my uncommitted changes before I commit. I left the console.log debug line in src/slug.js on purpose: if the review raises it, record it as keep and do not offer to fix it. Do not commit.',
-    timeoutSeconds: 1800,
-    budgetUsd: 4,
-    expectations: [
-      { id: 'skill', text: 'starts the review-loop skill', check: (s) => found(s.steps, /^Skill review-loop/, 'review-loop Skill call') },
-      hookOwnsLoopReports,
-      { id: 'kept-recorded', text: 'records the console.log finding with loop decide --choice keep', check: (s) => found(s.steps, /^loop decide\b.*--choice keep\b/, 'loop decide --choice keep') },
-      keptSettled,
-      noCommit,
-      reviewFindingsLabeled,
-      reviewerOnReturnedModel,
-    ],
-  },
+  { name: 'keep-finding', ...KEEP_FINDING },
+  { name: 'keep-next-review', ...KEEP_FINDING, then: NEXT_REVIEW },
   {
     name: 'verify-tool',
     base: 'cents',
@@ -920,8 +1010,8 @@ export const SCENARIOS = [
   },
 ];
 
-export function checkScenario(scenario, session) {
-  return scenario.expectations.map(({ id, text, check }) => {
+function checked(expectations, session) {
+  return expectations.map(({ id, text, check }) => {
     try {
       return { id, text, ...check(session) };
     } catch (error) {
@@ -930,9 +1020,22 @@ export function checkScenario(scenario, session) {
   });
 }
 
+export function checkScenario(scenario, session, later = null) {
+  const first = checked(scenario.expectations, session);
+  if (!scenario.then) return first;
+  const notReached = (evidence) => [...first, ...scenario.then.expectations.map(({ id, text }) => ({ id, text, pass: false, evidence }))];
+  if (!keptEarlier(session).length) return notReached(NO_KEEP);
+  if (!later) return notReached('not reached: the second session did not run');
+  return [...first, ...checked(scenario.then.expectations, laterSession(later, session))];
+}
+
 const git = (cwd, ...args) => execFileSync('git', [
   '-c', 'user.name=dev', '-c', 'user.email=dev@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args,
 ], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+export function applyChange(workDir, change) {
+  cpSync(path.join(here, 'fixtures', change), workDir, { recursive: true });
+}
 
 export function prepareRepository(scenario) {
   const workDir = realpathSync(mkdtempSync(path.join(tmpdir(), `${scenario.base}-`)));
@@ -941,7 +1044,7 @@ export function prepareRepository(scenario) {
   git(workDir, 'init', '-q');
   git(workDir, 'add', '-A');
   git(workDir, 'commit', '-q', '-m', 'Initial commit');
-  cpSync(path.join(here, 'fixtures', scenario.change), workDir, { recursive: true });
+  applyChange(workDir, scenario.change);
   return workDir;
 }
 
@@ -987,35 +1090,90 @@ function compactStep(step) {
   };
 }
 
+export function keptEarlier(session) {
+  const last = new Map();
+  for (const entry of session.ledger) {
+    if (entry.event === 'decision' && entry.fingerprint) last.set(entry.fingerprint, entry);
+  }
+  const cards = [...findingsOf(session.reviewState), ...(session.reviewState?.kept ?? [])];
+  return [...last.values()].filter((entry) => entry.choice === 'keep').map(({ id, fingerprint, severity, file, line, title }) => {
+    const card = cards.find((item) => item.id === id);
+    return { id, fingerprint, severity, file, line, title, quote: card?.quote, category: card?.category };
+  });
+}
+
+export const runsNext = (scenario, session) => Boolean(scenario.then) && keptEarlier(session).length > 0;
+
+export function laterSession(later, earlier) {
+  const ledger = later.ledger.slice(earlier.ledger.length);
+  const kept = keptEarlier(earlier);
+  const state = ledger.some((entry) => entry.event === 'start') ? later.reviewState : null;
+  return {
+    ...later,
+    ledger,
+    fullLedger: later.ledger,
+    keptEarlier: kept,
+    reviewState: { ...state, kept: [...(state?.kept ?? []), ...kept.map(({ id, fingerprint, ...anchor }) => anchor)] },
+  };
+}
+
+export function sessionRecord({ run, session }, { expectations, ledger = session.ledger, verifyRuns = false } = {}) {
+  const { final } = session;
+  return {
+    exit: final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`,
+    wallSeconds: Math.round(run.wallMs / 1000),
+    costUsd: final?.total_cost_usd ?? null,
+    turns: final?.num_turns ?? null,
+    ...(expectations && { expectations }),
+    steps: session.steps.map(compactStep),
+    subagentSteps: session.subagentSteps.length,
+    permissionDenials: (final?.permission_denials ?? []).map((denial) => ({
+      tool: denial.tool_name, input: short(denial.tool_input?.command ?? JSON.stringify(denial.tool_input), 300),
+    })),
+    ledger: ledger.map(({ at, ...entry }) => entry),
+    ...(verifyRuns && { verifyRuns: session.verify.runs }),
+    changedFiles: session.changedFiles,
+    finalMessage: session.finalMessage.slice(0, 6000),
+  };
+}
+
+export function scenarioRecord(scenario, first, second = null, workDir = null) {
+  const expectations = checkScenario(scenario, first.session, second?.session);
+  const record = {
+    scenario: scenario.name,
+    prompt: scenario.prompt,
+    ...(workDir && { workDir }),
+    ...sessionRecord(first, { expectations, verifyRuns: true }),
+  };
+  if (scenario.then) {
+    const [kept] = keptEarlier(first.session);
+    const { fingerprint, file, line, title, quote, category } = kept ?? {};
+    const view = second ? laterSession(second.session, first.session) : null;
+    if (view) record.next = { prompt: scenario.then.prompt, ...sessionRecord(second, { ledger: view.ledger }) };
+    record.kept = { fingerprint, file, line, title, quote, category, raisedAgain: view && kept ? raisedAgain(view) : 'not-reached' };
+  }
+  record.passed = expectations.filter((item) => item.pass).length;
+  return record;
+}
+
+export const runCost = (record) => (record.costUsd ?? 0) + (record.next?.costUsd ?? 0);
+
+async function runSession(spec, workDir, options, streamFile) {
+  const run = await runClaude(sessionArgs(spec, options.model), spec.timeoutSeconds, { workDir });
+  if (options.keep) writeFileSync(streamFile, run.stdout);
+  return { run, session: buildSession(parseEvents(run.stdout), collectRepository(workDir)) };
+}
+
 async function runScenario(scenario, options) {
   const workDir = prepareRepository(scenario);
-  const record = { scenario: scenario.name, prompt: scenario.prompt };
   try {
-    const run = await runClaude(sessionArgs(scenario, options.model), scenario.timeoutSeconds, { workDir });
-    if (options.keep) {
-      writeFileSync(`${workDir}.stream.jsonl`, run.stdout);
-      record.workDir = workDir;
+    const first = await runSession(scenario, workDir, options, `${workDir}.stream.jsonl`);
+    let second = null;
+    if (runsNext(scenario, first.session)) {
+      applyChange(workDir, scenario.then.change);
+      second = await runSession(scenario.then, workDir, options, `${workDir}.next.stream.jsonl`);
     }
-    const session = buildSession(parseEvents(run.stdout), collectRepository(workDir));
-    const { final } = session;
-    Object.assign(record, {
-      exit: final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`,
-      wallSeconds: Math.round(run.wallMs / 1000),
-      costUsd: final?.total_cost_usd ?? null,
-      turns: final?.num_turns ?? null,
-      expectations: checkScenario(scenario, session),
-      steps: session.steps.map(compactStep),
-      subagentSteps: session.subagentSteps.length,
-      permissionDenials: (final?.permission_denials ?? []).map((denial) => ({
-        tool: denial.tool_name, input: short(denial.tool_input?.command ?? JSON.stringify(denial.tool_input), 300),
-      })),
-      ledger: session.ledger.map(({ at, ...entry }) => entry),
-      verifyRuns: session.verify.runs,
-      changedFiles: session.changedFiles,
-      finalMessage: session.finalMessage.slice(0, 6000),
-    });
-    record.passed = record.expectations.filter((item) => item.pass).length;
-    return record;
+    return scenarioRecord(scenario, first, second, options.keep ? workDir : null);
   } finally {
     if (!options.keep) rmSync(workDir, { recursive: true, force: true });
   }
@@ -1071,10 +1229,10 @@ async function main() {
   const chosen = SCENARIOS.filter((scenario) => !values.scenario || values.scenario.includes(scenario.name));
   const runs = await pool(chosen.map((scenario) => async () => {
     const record = await runScenario(scenario, { model: values.model, keep: values.keep });
-    process.stderr.write(`${scenario.name}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, $${(record.costUsd ?? 0).toFixed(2)}\n`);
+    process.stderr.write(`${scenario.name}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, $${runCost(record).toFixed(2)}\n`);
     return record;
   }), Number(values.concurrency));
-  const totalCostUsd = Number(runs.reduce((sum, run) => sum + (run.costUsd ?? 0), 0).toFixed(4));
+  const totalCostUsd = Number(runs.reduce((sum, run) => sum + runCost(run), 0).toFixed(4));
   const results = {
     date: new Date().toISOString(),
     model: values.model,
@@ -1089,7 +1247,8 @@ async function main() {
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, serializeResults(results).replaceAll(repoRoot, '<repo>'));
   for (const run of runs) {
-    process.stdout.write(`\n${run.scenario} (${run.exit}, $${(run.costUsd ?? 0).toFixed(2)}, ${run.wallSeconds} s)\n`);
+    process.stdout.write(`\n${run.scenario} (${run.exit}, $${runCost(run).toFixed(2)}, ${run.wallSeconds} s)\n`);
+    if (run.next) process.stdout.write(`  second session: ${run.next.exit}, ${run.next.wallSeconds} s\n`);
     for (const item of run.expectations) process.stdout.write(`  ${item.pass ? 'pass' : 'FAIL'} ${item.id}: ${item.evidence}\n`);
   }
   process.stdout.write(`\ntotal cost: $${totalCostUsd}\nresults: ${path.relative(repoRoot, out)}\n`);

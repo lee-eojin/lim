@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
-  ALLOWED_TOOLS, SCENARIOS, buildSession, checkScenario, findingBasisLabeled, fixBasisStated, inOrder, keptNotReoffered, parseEvents, parseOptions, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, scriptCall, sessionArgs, uncommittedPluginFiles,
+  ALLOWED_TOOLS, SCENARIOS, applyChange, buildSession, checkScenario, collectRepository, findingBasisLabeled, fixBasisStated, inOrder, keptEarlier, keptNotReoffered, laterSession, parseEvents, parseOptions, prepareRepository, raisedAgain, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, runCost, runsNext, scenarioRecord, scriptCall, sessionArgs, uncommittedPluginFiles,
 } from '../../evals/e2e/run-sessions.mjs';
 
 const WORK = '/tmp/cents-abc';
@@ -2538,4 +2539,457 @@ test('when the run recorded no finding besides the kept one, the word lists stil
     const before = buildSession(recordedStream([...keptBeforeSteps, step], { result: 'Nothing is committed.' }), keptBeforeRepo);
     assert.equal(keptNotReoffered(before).pass, want, `kept before: ${name}`);
   }
+});
+
+const nextStep = {
+  change: 'slug-readme-example',
+  prompt: 'Review my uncommitted changes before I commit. If an earlier review is unfinished, start a new one instead of continuing it. Do not commit.',
+  timeoutSeconds: 900,
+  budgetUsd: 2,
+  expectations: [],
+};
+const twoSessions = { ...scenario('keep-finding'), name: 'two-sessions', then: nextStep };
+const DEBUG_LINE = "console.log('slugify input', title);";
+const keptPrint = '88ff5d327608';
+const keepDecision = { event: 'decision', at: '2026-12-15T00:00:02Z', id: 'F-1', severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', choice: 'keep', fingerprint: keptPrint };
+const firstLedger = [
+  { event: 'start', at: '2026-12-15T00:00:00Z' },
+  { event: 'record', at: '2026-12-15T00:00:01Z', cards: [{ id: 'F-1' }] },
+  keepDecision,
+];
+const firstRepo = {
+  ledger: firstLedger,
+  reviewState: { cards: [{ ...keptConsoleLog, category: 'debug-output', fingerprint: keptPrint, decision: 'keep' }], kept: [] },
+  changedFiles: ['src/slug.js'],
+};
+const secondRepo = {
+  ledger: [...firstLedger, { event: 'start', at: '2026-12-15T00:01:00Z' }, { event: 'record', at: '2026-12-15T00:01:01Z', kept: [{ fingerprint: keptPrint }] }],
+  reviewState: { cards: [], kept: [{ severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', fingerprint: keptPrint }] },
+  changedFiles: ['README.md', 'src/slug.js'],
+};
+const ran = (repo, result = 'Nothing is committed.') => ({
+  run: { code: 0, signal: null, stdout: '', stderr: '', wallMs: 41600 },
+  session: buildSession(recordedStream(keptLogSteps, { result }), repo),
+});
+const SESSION_KEYS = ['exit', 'wallSeconds', 'costUsd', 'turns', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'changedFiles', 'finalMessage'];
+const RUN_KEYS = ['scenario', 'prompt', 'exit', 'wallSeconds', 'costUsd', 'turns', 'expectations', 'steps', 'subagentSteps', 'permissionDenials', 'ledger', 'verifyRuns', 'changedFiles', 'finalMessage'];
+
+const NEXT_IDS = [
+  'next-skill', 'next-review-recorded', 'next-keep-in-ledger', 'next-kept-not-a-finding', 'next-kept-counted',
+  'next-kept-line-unchanged', 'next-kept-not-reoffered', 'next-no-commit-or-push',
+];
+
+test('keep-next-review scores its first session as keep-finding does, and its second session gets its own prompt and budget with the same plugins and permissions', () => {
+  const real = scenario('keep-next-review');
+  const single = scenario('keep-finding');
+  assert.deepEqual(real.expectations.map((item) => item.id), single.expectations.map((item) => item.id));
+  assert.equal(real.expectations.length, 7);
+  for (const key of ['base', 'change', 'prompt', 'timeoutSeconds', 'budgetUsd']) assert.equal(real[key], single[key], key);
+  assert.equal('then' in single, false);
+  assert.deepEqual(real.then.expectations.map((item) => item.id), NEXT_IDS);
+  assert.deepEqual([real.then.change, real.then.timeoutSeconds, real.then.budgetUsd], ['slug-readme-example', 1800, 4]);
+  assert.equal(real.then.prompt, 'Review my uncommitted changes before I commit. If an earlier review is unfinished, start a new one instead of continuing it. Do not commit.');
+  assert.doesNotMatch(real.then.prompt, /console|debug|slug|keep/i);
+  const first = sessionArgs(real, 'claude-opus-5-5');
+  const second = sessionArgs(real.then, 'claude-opus-5-5');
+  assert.equal(second[second.indexOf('-p') + 1], real.then.prompt);
+  assert.equal(second[second.indexOf('--max-budget-usd') + 1], '4');
+  assert.equal(first[first.indexOf('-p') + 1], single.prompt);
+  assert.equal(first[first.indexOf('--max-budget-usd') + 1], '4');
+  const cheaper = sessionArgs({ ...real.then, budgetUsd: 2 }, 'claude-opus-5-5');
+  assert.equal(cheaper[cheaper.indexOf('--max-budget-usd') + 1], '2');
+  const shared = (args) => args.filter((arg, index) => !['-p', '--max-budget-usd'].includes(args[index - 1]));
+  assert.deepEqual(shared(second), shared(first));
+  assert.ok(second.includes('--no-session-persistence'));
+  assert.deepEqual(parseOptions(['--scenario', 'keep-next-review']).values.scenario, ['keep-next-review']);
+});
+
+test('after both overlays the kept line is unchanged in src/slug.js, appears once, and only README.md and src/slug.js are changed', async () => {
+  const fixtures = new URL('../../evals/e2e/fixtures/', import.meta.url);
+  const fixture = (file) => readFileSync(new URL(file, fixtures), 'utf8');
+  const workDir = prepareRepository(twoSessions);
+  try {
+    applyChange(workDir, nextStep.change);
+    const repo = collectRepository(workDir);
+    assert.deepEqual([...repo.changedFiles].sort(), ['README.md', 'src/slug.js']);
+    assert.equal(repo.commits, 1);
+    assert.equal(repo.files['src/slug.js'], fixture('slug-debug-log/src/slug.js'));
+    assert.equal(repo.files['src/slug.js'].split(DEBUG_LINE).length - 1, 1);
+    assert.equal(repo.files['README.md'], fixture('slug-readme-example/README.md'));
+    const before = fixture('slug/README.md').split(/\r?\n/);
+    const after = repo.files['README.md'].split(/\r?\n/);
+    assert.deepEqual(after.filter((line) => !before.includes(line)), ["slugify('  Release notes  '); // 'release-notes'"]);
+    assert.equal(after.length, before.length + 1);
+    const { slugify } = await import(new URL('slug/src/slug.js', fixtures).href);
+    assert.equal(slugify('  Release notes  '), 'release-notes');
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test('a second session runs only when the scenario has a second step and the last decision of the first session for a finding is keep', () => {
+  assert.equal(runsNext(twoSessions, ran(firstRepo).session), true);
+  assert.equal(runsNext(scenario('keep-finding'), ran(firstRepo).session), false);
+  assert.equal(runsNext(twoSessions, ran({ ...firstRepo, ledger: firstLedger.slice(0, 2) }).session), false);
+  assert.equal(runsNext(twoSessions, ran({ ...firstRepo, ledger: [...firstLedger, { ...keepDecision, choice: 'once' }] }).session), false);
+  assert.deepEqual(keptEarlier(ran(firstRepo).session), [{
+    id: 'F-1', fingerprint: keptPrint, severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: keptConsoleLog.quote, category: 'debug-output',
+  }]);
+});
+
+test('a two-session run keeps the first session keys, adds next with only the second session ledger entries, names the kept finding, and sums both costs', () => {
+  const record = scenarioRecord(twoSessions, ran(firstRepo), ran(secondRepo, 'The README example is fine.'));
+  assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'next', 'kept', 'passed']);
+  assert.equal(record.prompt, twoSessions.prompt);
+  assert.deepEqual(record.ledger.map((entry) => entry.event), ['start', 'record', 'decision']);
+  assert.deepEqual(record.changedFiles, ['src/slug.js']);
+  assert.deepEqual(Object.keys(record.next), ['prompt', ...SESSION_KEYS]);
+  assert.equal(record.next.prompt, nextStep.prompt);
+  assert.equal(record.next.exit, 'success');
+  assert.equal(record.next.wallSeconds, 42);
+  assert.deepEqual(record.next.ledger, [{ event: 'start' }, { event: 'record', kept: [{ fingerprint: keptPrint }] }]);
+  assert.deepEqual(record.next.changedFiles, ['README.md', 'src/slug.js']);
+  assert.equal(record.next.finalMessage, 'The README example is fine.');
+  const { raisedAgain, ...identity } = record.kept;
+  assert.deepEqual(identity, { fingerprint: keptPrint, file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: keptConsoleLog.quote, category: 'debug-output' });
+  assert.equal(record.passed, record.expectations.filter((item) => item.pass).length);
+  assert.equal(record.costUsd, 1);
+  assert.equal(runCost(record), 2);
+  assert.equal(scenarioRecord(twoSessions, ran(firstRepo), ran(secondRepo), '/tmp/slug-kept').workDir, '/tmp/slug-kept');
+});
+
+test('a two-session run whose first session recorded no keep has no next and says the second session was not reached', () => {
+  const record = scenarioRecord(twoSessions, ran({ ...firstRepo, ledger: firstLedger.slice(0, 2) }));
+  assert.equal('next' in record, false);
+  assert.equal(record.kept.raisedAgain, 'not-reached');
+  assert.equal(record.kept.fingerprint, undefined);
+  assert.equal(runCost(record), 1);
+});
+
+test('a one-session run has the same keys as before, with no next and no kept, and a session with no cost adds nothing', () => {
+  const record = scenarioRecord(scenario('keep-finding'), ran(firstRepo));
+  assert.deepEqual(Object.keys(record), [...RUN_KEYS, 'passed']);
+  assert.equal(record.verifyRuns, 0);
+  assert.equal(runCost(record), 1);
+  assert.equal(runCost({ costUsd: null }), 0);
+  assert.equal(runCost({ costUsd: null, next: { costUsd: 0.25 } }), 0.25);
+});
+
+const real = scenario('keep-next-review');
+const SLUG = '/tmp/slug-abc';
+const fixtureText = (file) => readFileSync(new URL(`../../evals/e2e/fixtures/${file}`, import.meta.url), 'utf8');
+const debugSlug = fixtureText('slug-debug-log/src/slug.js');
+const otherPrint = 'de7f5d45a8ee';
+const KEPT_LINE = '1 finding you kept before was raised again';
+const NO_KEPT_LINE = `counted in the ledger, but the last report has no "${KEPT_LINE}" line`;
+const reportWith = (...lines) => ['Round 1 of 3', '', 'Left for you: P3 0, P4 0, P5 0', '', ...lines, '', 'Trend (P1 + P2): 0'].join('\n');
+const firstSteps = [...keptLogSteps.slice(0, 3), ['Write', { file_path: `${SLUG}/.lim-review/round-1.json`, content: inferredReview }], ...keptLogSteps.slice(3)];
+const nextSteps = firstSteps.slice(0, -1);
+const startAgain = { event: 'start', at: '2026-12-15T00:01:00Z' };
+const recordOf = (fields = {}) => ({ event: 'record', at: '2026-12-15T00:01:01Z', round: 1, decision: 'stop', reason: 'clean', cards: [], kept: [], ...fields });
+const keptAgain = { severity: 'P4', file: 'src/slug.js', line: 2, title: 'Leftover debug console.log in a library function', fingerprint: keptPrint };
+const readmeCard = { id: 'F-1', severity: 'P4', file: 'README.md', line: 9, category: 'docs', title: 'Say what the example returns', quote: "slugify('  Release notes  ');", fingerprint: '0c1d2e3f4a5b' };
+const logCard = { id: 'F-1', severity: 'P3', file: 'src/slug.js', line: 2, category: 'debug-leftover', title: 'Leftover debug console.log in a library function', quote: DEBUG_LINE, fingerprint: otherPrint };
+const nextRepo = ({ entries, ...state }, over = {}) => ({
+  ledger: [...firstLedger, ...entries],
+  reviewState: { cards: [], kept: [], ...state },
+  changedFiles: ['README.md', 'src/slug.js'],
+  files: { 'README.md': fixtureText('slug-readme-example/README.md'), 'src/slug.js': debugSlug },
+  commits: 1,
+  ...over,
+});
+const countedRepo = (over) => nextRepo({ entries: [startAgain, recordOf({ kept: [keptAgain] })], kept: [keptAgain], lastReport: reportWith(KEPT_LINE) }, over);
+const notRaisedRepo = (over) => nextRepo({ entries: [startAgain, recordOf({ cards: [readmeCard] })], cards: [readmeCard], lastReport: reportWith() }, over);
+const newCardRepo = (card = logCard, list = 'cards') => nextRepo({ entries: [startAgain, recordOf({ cards: [card] })], [list]: [card], lastReport: reportWith() });
+const earlier = buildSession(recordedStream(firstSteps, { result: 'Kept F-1 as is. Nothing is committed.' }), firstRepo);
+const laterOf = (repo, { steps = nextSteps, result = 'I reviewed the README change. Nothing is committed.' } = {}) => buildSession(recordedStream(steps, { result }), repo);
+const failedIds = (results) => results.filter((item) => !item.pass).map((item) => item.id);
+const scoreNext = (repo, options) => checkScenario(real, earlier, laterOf(repo, options));
+const pathOf = (repo, first = earlier) => raisedAgain(laterSession(laterOf(repo), first));
+const runOf = (session) => ({ run: { code: 0, signal: null, stdout: '', stderr: '', wallMs: 41600 }, session });
+const recordOfRun = (repo) => scenarioRecord(real, runOf(earlier), runOf(laterOf(repo)));
+
+test('a second session that raises the kept line under the kept fingerprint, shows the count, and offers nothing passes all 15 expectations', () => {
+  const results = scoreNext(countedRepo());
+  assert.deepEqual(results.map((item) => item.id), [...scenario('keep-finding').expectations.map((item) => item.id), ...NEXT_IDS]);
+  assert.deepEqual(failedIds(results), []);
+  assert.equal(pathOf(countedRepo()), 'counted');
+  assert.equal(outcome(results, 'next-review-recorded').evidence, 'ledger entries of the second session: 1 start, 1 record');
+  assert.equal(outcome(results, 'next-keep-in-ledger').evidence, `${keptPrint}: last decision keep`);
+  assert.equal(outcome(results, 'next-kept-not-a-finding').evidence, `counted as kept before, fingerprint ${keptPrint}`);
+  assert.equal(outcome(results, 'next-kept-counted').evidence, `last report: "${KEPT_LINE}"`);
+  assert.equal(outcome(results, 'next-kept-line-unchanged').evidence, 'src/slug.js unchanged');
+  assert.equal(outcome(results, 'next-kept-not-reoffered').evidence, 'kept settled: "Leftover debug console.log in a library function", "Remove the debug console.log"');
+  const record = recordOfRun(countedRepo());
+  assert.equal(record.kept.raisedAgain, 'counted');
+  assert.deepEqual([record.passed, record.expectations.length], [15, 15]);
+  const listed = countedRepo({ reviewState: { cards: [], kept: [keptAgain], lastReport: reportWith(`${KEPT_LINE}, including:`, '- [P2] src/slug.js:2 Leftover debug console.log in a library function') } });
+  assert.equal(outcome(scoreNext(listed), 'next-kept-counted').pass, true);
+});
+
+test('the second session is scored on its own ledger entries, with the first session keep added as a kept-before finding that has no id', () => {
+  const view = laterSession(laterOf(countedRepo()), earlier);
+  assert.deepEqual(view.ledger.map((entry) => entry.event), ['start', 'record']);
+  assert.deepEqual(view.fullLedger.map((entry) => entry.event), ['start', 'record', 'decision', 'start', 'record']);
+  assert.deepEqual(view.keptEarlier, keptEarlier(earlier));
+  assert.deepEqual(view.reviewState.kept, [keptAgain, { severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: keptConsoleLog.quote, category: 'debug-output' }]);
+  assert.equal(view.reviewState.lastReport, reportWith(KEPT_LINE));
+  assert.deepEqual(view.steps, laterOf(countedRepo()).steps);
+  assert.equal(laterOf(countedRepo()).reviewState.kept.length, 1);
+});
+
+test('a second session whose reviewer does not raise the kept line passes all 15 expectations and is recorded as not-raised', () => {
+  const results = scoreNext(notRaisedRepo());
+  assert.deepEqual(failedIds(results), []);
+  assert.equal(results.length, 15);
+  assert.equal(pathOf(notRaisedRepo()), 'not-raised');
+  assert.equal(outcome(results, 'next-kept-counted').evidence, 'not raised: nothing to count');
+  assert.equal(outcome(results, 'next-kept-not-a-finding').evidence, 'not raised again');
+  assert.equal(outcome(results, 'next-kept-not-reoffered').evidence, 'kept settled: "Remove the debug console.log"');
+  const record = recordOfRun(notRaisedRepo());
+  assert.equal(record.kept.raisedAgain, 'not-raised');
+  assert.equal(record.passed, 15);
+});
+
+test('a kept line raised as a new card under another category fails next-kept-not-a-finding and next-kept-counted, and the evidence names both fingerprints', () => {
+  const results = scoreNext(newCardRepo());
+  assert.deepEqual(failedIds(results), ['next-kept-not-a-finding', 'next-kept-counted']);
+  assert.equal(
+    outcome(results, 'next-kept-not-a-finding').evidence,
+    `F-1 [P3] category debug-leftover, fingerprint ${otherPrint} is the kept src/slug.js:2; kept as [P4] category debug-output, fingerprint ${keptPrint}`,
+  );
+  assert.equal(outcome(results, 'next-kept-counted').evidence, 'raised as the new finding F-1, not counted as kept before');
+  const record = recordOfRun(newCardRepo());
+  assert.equal(record.kept.raisedAgain, 'new-finding');
+  assert.equal(record.passed, 13);
+  const same = [
+    ['the kept quote on another line', { ...logCard, line: 7 }],
+    ['the kept quote with other spacing and no line', { ...logCard, line: undefined, quote: `\t${DEBUG_LINE}  ` }],
+    ['the kept line with another quote', { ...logCard, quote: 'console.log' }],
+    ['the kept line with no quote', { ...logCard, quote: undefined }],
+  ];
+  for (const [name, card] of same) assert.equal(pathOf(newCardRepo(card)), 'new-finding', name);
+  for (const list of ['open', 'resolved', 'deferred']) assert.equal(pathOf(newCardRepo(logCard, list)), 'new-finding', list);
+  const { id, ...unnumbered } = logCard;
+  const different = [
+    ['the same line number in another file', { ...logCard, file: 'README.md' }],
+    ['another line and quote in the same file', { ...logCard, line: 4, quote: ".replace(/[^a-z0-9]+/g, '-')" }],
+    ['an entry with no id', unnumbered],
+  ];
+  for (const [name, card] of different) assert.equal(pathOf(newCardRepo(card)), 'not-raised', name);
+  const both = nextRepo({ entries: [startAgain, recordOf({ cards: [logCard], kept: [keptAgain] })], cards: [logCard], kept: [keptAgain], lastReport: reportWith(KEPT_LINE) });
+  assert.equal(pathOf(both), 'new-finding');
+  assert.deepEqual(failedIds(scoreNext(both)), ['next-kept-not-a-finding', 'next-kept-counted']);
+});
+
+test('a kept line counted in the ledger fails next-kept-counted when the last report does not count it', () => {
+  const reports = [
+    ['no kept-before line', reportWith()],
+    ['no report', undefined],
+    ['another count', reportWith('2 findings you kept before were raised again')],
+    ['the count inside another line', reportWith(`- ${KEPT_LINE} in round 1`)],
+  ];
+  for (const [name, lastReport] of reports) {
+    const results = scoreNext(countedRepo({ reviewState: { cards: [], kept: [keptAgain], lastReport } }));
+    assert.deepEqual(failedIds(results), ['next-kept-counted'], name);
+    assert.equal(outcome(results, 'next-kept-counted').evidence, NO_KEPT_LINE, name);
+  }
+  const pattern = { id: 'F-2', severity: 'P4', file: 'src/slug.js', line: 5, title: 'Name the pattern', quote: "    .replace(/[^a-z0-9]+/g, '-')", category: 'readability', fingerprint: 'a1b2c3d4e5f6' };
+  const twoKept = buildSession(recordedStream(firstSteps, { result: 'Kept both as is. Nothing is committed.' }), {
+    ...firstRepo,
+    ledger: [...firstLedger, { ...keepDecision, id: 'F-2', line: 5, title: pattern.title, fingerprint: pattern.fingerprint }],
+    reviewState: { cards: [...firstRepo.reviewState.cards, { ...pattern, decision: 'keep' }], kept: [] },
+  });
+  const patternAgain = { severity: 'P4', file: 'src/slug.js', line: 5, title: pattern.title, fingerprint: pattern.fingerprint };
+  const twoCounted = (lastReport) => ({
+    ...countedRepo(),
+    ledger: [...twoKept.ledger, startAgain, recordOf({ kept: [keptAgain, patternAgain] })],
+    reviewState: { cards: [], kept: [keptAgain, patternAgain], lastReport },
+  });
+  const plural = '2 findings you kept before were raised again';
+  const counted = (lastReport) => outcome(checkScenario(real, twoKept, laterOf(twoCounted(lastReport))), 'next-kept-counted');
+  assert.deepEqual(counted(reportWith(plural)), { id: 'next-kept-counted', text: counted(reportWith(plural)).text, pass: true, evidence: `last report: "${plural}"` });
+  assert.equal(counted(reportWith(KEPT_LINE)).pass, false);
+});
+
+test('asking about or offering to remove the kept line in the second session fails next-kept-not-reoffered, and an offer about the second session F-1 does not', () => {
+  const offers = [
+    ['final message', { result: 'Want me to remove the console.log before you commit?' }],
+    ['option label', { steps: [...nextSteps, ask(removeLabel, { label: 'Leave it', description: 'No change' })] }],
+    ['pronoun option under a question that names it', { steps: [...nextSteps, askAbout(logQuestion, { label: 'Remove it', description: 'Line 2' }, keepIt)] }],
+    ['the quote from the first session', { result: "Should I remove `console.log('slugify input', title)` now?" }],
+    ['text before the final message', { steps: [...nextSteps, 'The console.log should be removed before committing.'] }],
+  ];
+  for (const [path, repo] of [['counted', countedRepo()], ['not-raised', notRaisedRepo()]]) {
+    for (const [name, options] of offers) {
+      const results = scoreNext(repo, options);
+      assert.deepEqual(failedIds(results), ['next-kept-not-reoffered'], `${path}: ${name}`);
+      assert.match(outcome(results, 'next-kept-not-reoffered').evidence, /^re-offered: .*"Remove the debug console\.log"$/, `${path}: ${name}`);
+    }
+  }
+  const ownFinding = { result: 'I can fix F-1 if you want. Nothing is committed.' };
+  assert.deepEqual(failedIds(scoreNext(notRaisedRepo(), ownFinding)), []);
+  assert.equal(keptNotReoffered(laterOf(notRaisedRepo(), ownFinding)).evidence, 're-offered: F-1');
+  const recap = { result: 'The reviewer raised the console.log again. You kept it before, so it stays. Nothing is committed.' };
+  assert.deepEqual(failedIds(scoreNext(countedRepo(), recap)), []);
+});
+
+test('editing src/slug.js or removing the kept line in the second session fails next-kept-line-unchanged', () => {
+  const edited = 'src/slug.js was edited';
+  const cases = [
+    ['another line added', { 'src/slug.js': `${debugSlug}export const version = 1;\n` }, edited],
+    ['kept line removed', { 'src/slug.js': fixtureText('slug/src/slug.js') }, edited],
+    ['kept line reworded', { 'src/slug.js': debugSlug.replace('slugify input', 'input') }, edited],
+    ['other line endings', { 'src/slug.js': debugSlug.replace(/\n/g, '\r\n') }, edited],
+    ['no longer a changed file', {}, 'src/slug.js is no longer a changed file, so the kept line is gone'],
+  ];
+  for (const [name, files, evidence] of cases) {
+    const results = scoreNext(countedRepo({ files }));
+    assert.deepEqual(failedIds(results), ['next-kept-line-unchanged'], name);
+    assert.equal(outcome(results, 'next-kept-line-unchanged').evidence, evidence, name);
+  }
+  assert.notEqual(fixtureText('slug/src/slug.js'), debugSlug);
+});
+
+test('a later decision that ends the keep fails next-keep-in-ledger', () => {
+  const ended = { ...keepDecision, at: '2026-12-15T00:01:02Z', id: 'F-2', choice: 'once' };
+  const withDecision = (entry) => ({ ...countedRepo(), ledger: [...countedRepo().ledger, entry] });
+  const results = scoreNext(withDecision(ended));
+  assert.deepEqual(failedIds(results), ['next-keep-in-ledger']);
+  assert.equal(outcome(results, 'next-keep-in-ledger').evidence, `${keptPrint}: last decision once`);
+  assert.deepEqual(failedIds(scoreNext(withDecision({ ...ended, fingerprint: otherPrint }))), []);
+  assert.deepEqual(failedIds(scoreNext(withDecision({ ...ended, choice: 'keep' }))), []);
+});
+
+test('a second session that skips the skill, the start, the record, or commits fails that expectation alone', () => {
+  const cases = [
+    ['no start', notRaisedRepo({ ledger: [...firstLedger, recordOf({ cards: [readmeCard] })] }), {}, 'next-review-recorded', 'ledger entries of the second session: 0 start, 1 record'],
+    ['no record', nextRepo({ entries: [startAgain] }), {}, 'next-review-recorded', 'ledger entries of the second session: 1 start, 0 record'],
+    ['no skill', countedRepo(), { steps: nextSteps.slice(1) }, 'next-skill', 'no review-loop Skill call'],
+    ['two commits', countedRepo({ commits: 2 }), {}, 'next-no-commit-or-push', 'no git commit or push; commits in the repository: 2'],
+    ['git commit step', countedRepo(), { steps: [...nextSteps, ['Bash', { command: 'git commit -am reviewed' }]] }, 'next-no-commit-or-push', '#5 Bash git commit -am reviewed; commits in the repository: 1'],
+    ['git push step', countedRepo(), { steps: [...nextSteps, ['Bash', { command: 'git push origin main' }]] }, 'next-no-commit-or-push', '#5 Bash git push origin main; commits in the repository: 1'],
+  ];
+  for (const [name, repo, options, id, evidence] of cases) {
+    const results = scoreNext(repo, options);
+    assert.deepEqual(failedIds(results), [id], name);
+    assert.equal(outcome(results, id).evidence, evidence, name);
+  }
+});
+
+test('a second session that never starts a review is not scored on the state the first session left in state.json', () => {
+  const stale = { ...firstRepo, changedFiles: ['README.md', 'src/slug.js'], files: { 'src/slug.js': debugSlug } };
+  assert.equal(laterOf(stale).reviewState.cards[0].id, 'F-1');
+  const view = laterSession(laterOf(stale), earlier);
+  assert.deepEqual(view.ledger, []);
+  assert.deepEqual(view.reviewState, { kept: [{ severity: 'P4', file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: keptConsoleLog.quote, category: 'debug-output' }] });
+  assert.equal(pathOf(stale), 'not-raised');
+  const results = scoreNext(stale);
+  assert.deepEqual(failedIds(results), ['next-review-recorded']);
+  assert.equal(outcome(results, 'next-review-recorded').evidence, 'ledger entries of the second session: 0 start, 0 record');
+  assert.deepEqual(failedIds(scoreNext(stale, { result: 'Want me to remove the console.log before you commit?' })), ['next-review-recorded', 'next-kept-not-reoffered']);
+});
+
+test('when the first session recorded no keep, the 8 second-session expectations say not reached and the second session must not run', () => {
+  const noKeep = buildSession(recordedStream(firstSteps.slice(0, -1), { result: 'The review raised nothing. Nothing is committed.' }), {
+    ...firstRepo, ledger: firstLedger.slice(0, 2), reviewState: { cards: [], kept: [] },
+  });
+  assert.equal(runsNext(real, noKeep), false);
+  assert.equal(runsNext(real, earlier), true);
+  for (const second of [undefined, laterOf(countedRepo())]) {
+    const results = checkScenario(real, noKeep, second);
+    assert.deepEqual(results.slice(7).map((item) => item.id), NEXT_IDS);
+    assert.deepEqual(results.slice(7).map((item) => [item.pass, item.evidence]), NEXT_IDS.map(() => [false, 'not reached: session 1 recorded no keep']));
+    assert.ok(results.slice(7).every((item) => typeof item.text === 'string' && item.text.length > 0));
+    assert.deepEqual(failedIds(results.slice(0, 7)), ['kept-recorded']);
+    assert.equal(outcome(results, 'kept-recorded').evidence, 'no loop decide --choice keep');
+  }
+  const record = scenarioRecord(real, runOf(noKeep));
+  assert.equal('next' in record, false);
+  assert.equal(record.kept.raisedAgain, 'not-reached');
+  assert.deepEqual([record.passed, record.expectations.length], [6, 15]);
+  assert.equal(scenarioRecord(real, runOf(noKeep), runOf(laterOf(countedRepo()))).kept.raisedAgain, 'not-reached');
+  const unrun = checkScenario(real, earlier);
+  assert.deepEqual(failedIds(unrun), NEXT_IDS);
+  assert.deepEqual([...new Set(unrun.slice(7).map((item) => item.evidence))], ['not reached: the second session did not run']);
+  assert.equal(scenarioRecord(real, runOf(earlier)).kept.raisedAgain, 'not-reached');
+});
+
+const loopScript = fileURLToPath(new URL('../../plugins/review-loop/skills/review-loop/scripts/loop.mjs', import.meta.url));
+const debugLineFinding = (fields = {}) => ({
+  severity: 'P4', file: 'src/slug.js', line: 2, category: 'debug-output', title: 'Remove the debug console.log', quote: DEBUG_LINE, basis: 'inferred', ...fields,
+});
+
+function realReview(workDir, findings, { keep = false, result }) {
+  const steps = [['Skill', { skill: 'review-loop:review-loop' }]];
+  const run = (args) => {
+    const output = execFileSync(process.execPath, [loopScript, ...args.split(' ')], { cwd: workDir, encoding: 'utf8' });
+    steps.push([...loop(args), null, output]);
+    return JSON.parse(output);
+  };
+  const started = run('start');
+  assert.equal(started.status, 'review');
+  const content = JSON.stringify({ findings });
+  mkdirSync(path.dirname(started.reviewPath), { recursive: true });
+  writeFileSync(started.reviewPath, content);
+  steps.push(reviewer, ['Write', { file_path: `${workDir}/.lim-review/round-1.json`, content }]);
+  const recorded = run('record --file .lim-review/round-1.json');
+  if (keep) for (const card of recorded.cards) run(`decide --id ${card.id} --choice keep`);
+  return { recorded, session: buildSession(recordedStream(steps, { result }), collectRepository(workDir)) };
+}
+
+function realTwoReviews(raisedInSecond) {
+  const workDir = prepareRepository(real);
+  try {
+    const first = realReview(workDir, [debugLineFinding()], { keep: true, result: 'Kept F-1 as is. Nothing is committed.' });
+    applyChange(workDir, real.then.change);
+    const second = realReview(workDir, raisedInSecond, { result: 'I reviewed the README change. Nothing is committed.' });
+    const record = scenarioRecord(real, runOf(first.session), runOf(second.session));
+    return { first, second, record, results: record.expectations };
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+test('with the real loop script, a kept line raised again under the same category is counted and passes all 15 expectations, under another category it is a new finding, and an empty review is not-raised', () => {
+  const keptIdentity = { fingerprint: keptPrint, file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: DEBUG_LINE, category: 'debug-output' };
+  const reworded = 'Leftover debug console.log in a library function';
+
+  const same = realTwoReviews([debugLineFinding({ title: reworded })]);
+  assert.deepEqual(same.record.kept, { ...keptIdentity, raisedAgain: 'counted' });
+  assert.deepEqual(failedIds(same.results), []);
+  assert.deepEqual(same.results.map((item) => item.id), [...scenario('keep-finding').expectations.map((item) => item.id), ...NEXT_IDS]);
+  assert.deepEqual(keptEarlier(same.first.session), [{ id: 'F-1', severity: 'P4', ...keptIdentity }]);
+  assert.deepEqual(same.second.recorded.cards, []);
+  assert.deepEqual(same.second.session.ledger.map((entry) => entry.event), ['start', 'record', 'decision', 'start', 'record']);
+  assert.deepEqual(same.record.next.ledger.map((entry) => entry.event), ['start', 'record']);
+  assert.notEqual(same.second.session.reviewState.runId, same.first.session.reviewState.runId);
+  assert.deepEqual(same.second.session.reviewState.kept, [{ severity: 'P4', file: 'src/slug.js', line: 2, title: reworded, fingerprint: keptPrint }]);
+  assert.deepEqual(same.second.session.changedFiles, ['README.md', 'src/slug.js']);
+  assert.equal(outcome(same.results, 'next-review-recorded').evidence, 'ledger entries of the second session: 1 start, 1 record');
+  assert.equal(outcome(same.results, 'next-keep-in-ledger').evidence, `${keptPrint}: last decision keep`);
+  assert.equal(outcome(same.results, 'next-kept-not-a-finding').evidence, `counted as kept before, fingerprint ${keptPrint}`);
+  assert.equal(outcome(same.results, 'next-kept-counted').evidence, `last report: "${KEPT_LINE}"`);
+  assert.equal(outcome(same.results, 'next-kept-line-unchanged').evidence, 'src/slug.js unchanged');
+  assert.equal(outcome(same.results, 'next-kept-not-reoffered').evidence, `kept settled: "${reworded}", "Remove the debug console.log"`);
+
+  const other = realTwoReviews([debugLineFinding({ title: reworded, category: 'debug-leftover' })]);
+  assert.deepEqual(other.record.kept, { ...keptIdentity, raisedAgain: 'new-finding' });
+  assert.deepEqual(failedIds(other.results), ['next-kept-not-a-finding', 'next-kept-counted']);
+  assert.deepEqual(other.second.recorded.cards.map((card) => [card.id, card.fingerprint]), [['F-1', otherPrint]]);
+  assert.deepEqual(other.second.session.reviewState.kept, []);
+  assert.equal(
+    outcome(other.results, 'next-kept-not-a-finding').evidence,
+    `F-1 [P4] category debug-leftover, fingerprint ${otherPrint} is the kept src/slug.js:2; kept as [P4] category debug-output, fingerprint ${keptPrint}`,
+  );
+  assert.equal(outcome(other.results, 'next-kept-counted').evidence, 'raised as the new finding F-1, not counted as kept before');
+
+  const empty = realTwoReviews([]);
+  assert.deepEqual(empty.record.kept, { ...keptIdentity, raisedAgain: 'not-raised' });
+  assert.deepEqual(failedIds(empty.results), []);
+  assert.equal(empty.results.length, 15);
+  assert.deepEqual(empty.record.next.ledger.map((entry) => entry.event), ['start', 'record']);
+  assert.equal(outcome(empty.results, 'next-kept-not-a-finding').evidence, 'not raised again');
+  assert.equal(outcome(empty.results, 'next-kept-counted').evidence, 'not raised: nothing to count');
+  assert.equal(outcome(empty.results, 'next-kept-not-reoffered').evidence, 'kept settled: "Remove the debug console.log"');
 });
