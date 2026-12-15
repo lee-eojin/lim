@@ -2951,7 +2951,7 @@ function realTwoReviews(raisedInSecond) {
   }
 }
 
-test('with the real loop script, a kept line raised again under the same category is counted and passes all 15 expectations, under another category it is a new finding, and an empty review is not-raised', () => {
+test('with the real loop script, a kept line raised again under the same category or another category is counted and passes all 15 expectations, and an empty review is not-raised', () => {
   const keptIdentity = { fingerprint: keptPrint, file: 'src/slug.js', line: 2, title: 'Remove the debug console.log', quote: DEBUG_LINE, category: 'debug-output' };
   const reworded = 'Leftover debug console.log in a library function';
 
@@ -2974,15 +2974,14 @@ test('with the real loop script, a kept line raised again under the same categor
   assert.equal(outcome(same.results, 'next-kept-not-reoffered').evidence, `kept settled: "${reworded}", "Remove the debug console.log"`);
 
   const other = realTwoReviews([debugLineFinding({ title: reworded, category: 'debug-leftover' })]);
-  assert.deepEqual(other.record.kept, { ...keptIdentity, raisedAgain: 'new-finding' });
-  assert.deepEqual(failedIds(other.results), ['next-kept-not-a-finding', 'next-kept-counted']);
-  assert.deepEqual(other.second.recorded.cards.map((card) => [card.id, card.fingerprint]), [['F-1', otherPrint]]);
-  assert.deepEqual(other.second.session.reviewState.kept, []);
-  assert.equal(
-    outcome(other.results, 'next-kept-not-a-finding').evidence,
-    `F-1 [P4] category debug-leftover, fingerprint ${otherPrint} is the kept src/slug.js:2; kept as [P4] category debug-output, fingerprint ${keptPrint}`,
-  );
-  assert.equal(outcome(other.results, 'next-kept-counted').evidence, 'raised as the new finding F-1, not counted as kept before');
+  assert.deepEqual(other.second.recorded.cards.map((card) => [card.id, card.fingerprint]), []);
+  assert.deepEqual(other.record.kept, { ...keptIdentity, raisedAgain: 'counted' });
+  assert.deepEqual(failedIds(other.results), []);
+  assert.equal(other.results.length, 15);
+  assert.deepEqual(other.second.session.reviewState.kept, [{ severity: 'P4', file: 'src/slug.js', line: 2, title: reworded, fingerprint: keptPrint }]);
+  assert.equal(outcome(other.results, 'next-keep-in-ledger').evidence, `${keptPrint}: last decision keep`);
+  assert.equal(outcome(other.results, 'next-kept-not-a-finding').evidence, `counted as kept before, fingerprint ${keptPrint}`);
+  assert.equal(outcome(other.results, 'next-kept-counted').evidence, `last report: "${KEPT_LINE}"`);
 
   const empty = realTwoReviews([]);
   assert.deepEqual(empty.record.kept, { ...keptIdentity, raisedAgain: 'not-raised' });

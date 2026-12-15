@@ -15,6 +15,7 @@ import {
   detectChecks,
   detectFolderChecks,
   findWeakening,
+  fingerprint,
   gateDecision,
   gitInvocations,
   isStalled,
@@ -2943,6 +2944,146 @@ describe('kept findings', () => {
     const result = loop(root, ['record'], { findings: [] });
     assert.equal(result.fix[0].fromChecks, true);
     assert.doesNotMatch(result.report, /kept before/);
+  });
+
+  const cleanSlug = "export function slugify(title) {\n  return title\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '');\n}\n";
+  const debugLine = "console.log('slugify input', title);";
+  const debugSlug = cleanSlug.replace('  return title', `  ${debugLine}\n  return title`);
+  const debugOutput = { severity: 'P4', file: 'src/slug.js', line: 2, category: 'debug-output', title: 'Remove the debug console.log', quote: debugLine };
+  const debugLeftover = { ...debugOutput, category: 'debug-leftover', title: 'Leftover debug console.log in a library function' };
+  const debugPrint = '88ff5d327608';
+  const namedFactor = { ...scaledPrice, category: 'magic-number', title: 'Name the factor' };
+  const keptAgain = /\n1 finding you kept before was raised again\n/;
+  const ledgerFile = (root) => path.join(root, '.git/lim/review-loop/ledger.jsonl');
+  const kindsFile = (root) => path.join(root, '.git/lim/review-loop/kinds.jsonl');
+  const jsonLines = (file) => readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const cardPrints = (result) => result.cards.map((card) => [card.id, card.category, card.fingerprint]);
+  const keptPrints = (root) => stateFile(root).kept.map((item) => item.fingerprint);
+
+  function brokenCartRepository() {
+    const root = createRepository({ 'src/cart.js': correctCart });
+    writeFiles(root, { 'src/cart.js': brokenCart });
+    return root;
+  }
+
+  function keptDebugLine({ withoutQuote = false, withoutKinds = false } = {}) {
+    const root = createRepository({ 'src/slug.js': cleanSlug });
+    writeFiles(root, { 'src/slug.js': debugSlug });
+    keepInFirstReview(root, [debugOutput]);
+    const decisions = jsonLines(ledgerFile(root)).filter((entry) => entry.event === 'decision');
+    assert.deepEqual(decisions.map((entry) => [entry.choice, entry.fingerprint]), [['keep', debugPrint]]);
+    assert.deepEqual(jsonLines(kindsFile(root)).flatMap((review) => review.kinds), [{ category: 'debug-output', fingerprint: debugPrint }]);
+    if (withoutQuote) {
+      const entries = jsonLines(ledgerFile(root)).map((entry) => {
+        if (entry.event !== 'decision') return entry;
+        const { quote, ...older } = entry;
+        return older;
+      });
+      writeFileSync(ledgerFile(root), `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`);
+    }
+    if (withoutKinds) rmSync(kindsFile(root));
+    return root;
+  }
+
+  test('a kept finding raised again under another category is not a card again', () => {
+    const prints = ['debug-output', 'debug-leftover', 'correctness'].map((category) => fingerprint({ ...debugOutput, category }));
+    assert.deepEqual(prints, [debugPrint, 'de7f5d45a8ee', 'ff81dd175e99']);
+    for (const withoutKinds of [false, true]) {
+      const name = withoutKinds ? 'kinds.jsonl deleted' : 'kinds.jsonl present';
+      const root = keptDebugLine({ withoutKinds });
+      const result = loop(root, ['record'], {
+        findings: [debugLeftover, { ...debugOutput, category: 'correctness', title: 'console.log writes every title to stdout' }],
+      });
+      assert.deepEqual(cardPrints(result), [], name);
+      assert.deepEqual([result.decision, result.reason], ['stop', 'clean'], name);
+      assert.match(result.report, keptAgain, name);
+      assert.deepEqual(keptPrints(root), [debugPrint], name);
+      assert.deepEqual(loop(root, ['status']).review.pendingDecisions, [], name);
+    }
+  });
+
+  test('the keep rules hold under another category', () => {
+    const raisedAfterKeep = (kept, raised, content) => {
+      const root = brokenCartRepository();
+      keepInFirstReview(root, [kept]);
+      if (content) {
+        writeFiles(root, { 'src/cart.js': content });
+        loop(root, ['start', '--fresh']);
+      }
+      return { root, result: loop(root, ['record'], { findings: [raised] }) };
+    };
+    const twice = `${brokenCart}export const doubled = (items) => items.map((item) => item.price * 2);\n`;
+    const asked = [
+      ['higher severity', raisedAfterKeep({ ...scaledPrice, severity: 'P4' }, namedFactor)],
+      ['quote twice in the file', raisedAfterKeep(scaledPrice, namedFactor, twice)],
+      ['quoted line changed', raisedAfterKeep(scaledPrice, { ...namedFactor, quote: 'item.price * 3' }, brokenCart.replace('* 2', '* 3'))],
+    ];
+    for (const [name, { result }] of asked) {
+      assert.deepEqual(result.cards.map((card) => [card.severity, card.title]), [['P3', 'Name the factor']], name);
+      assert.doesNotMatch(result.report, /kept before/, name);
+    }
+    const removed = raisedAfterKeep(scaledPrice, namedFactor, `${correctCart}export const tax = 0.1;\n`);
+    assert.deepEqual(cardPrints(removed.result), []);
+    assert.match(removed.result.report, keptAgain);
+    assert.deepEqual(keptPrints(removed.root), [fingerprint(scaledPrice)]);
+  });
+
+  test('a keep recorded without a quote matches under its own category, and under another category when the kind history has it', () => {
+    const sameKind = { ...debugOutput, title: debugLeftover.title };
+    const raisedOnOlderKeep = (raised, withoutKinds) => {
+      const root = keptDebugLine({ withoutQuote: true, withoutKinds });
+      return { root, result: loop(root, ['record'], { findings: [raised] }) };
+    };
+    const staysKept = (name, { root, result }) => {
+      assert.deepEqual(cardPrints(result), [], name);
+      assert.match(result.report, keptAgain, name);
+      assert.deepEqual(keptPrints(root), [debugPrint], name);
+    };
+    staysKept('same category', raisedOnOlderKeep(sameKind, false));
+    staysKept('another category', raisedOnOlderKeep(debugLeftover, false));
+    const unknown = raisedOnOlderKeep(debugLeftover, true);
+    assert.deepEqual(cardPrints(unknown.result), [['F-1', 'debug-leftover', 'de7f5d45a8ee']]);
+    assert.doesNotMatch(unknown.result.report, /kept before/);
+    staysKept('same category, kinds.jsonl deleted', raisedOnOlderKeep(sameKind, true));
+  });
+
+  test('the latest decision on a kept line wins under another category', () => {
+    const keptAsMinor = { ...scaledPrice, severity: 'P4' };
+    const decidedAgain = (choice) => {
+      const root = brokenCartRepository();
+      keepInFirstReview(root, [keptAsMinor]);
+      const raised = loop(root, ['record'], { findings: [namedFactor] });
+      assert.deepEqual(raised.cards.map((card) => [card.id, card.severity, card.title]), [['F-1', 'P3', 'Name the factor']]);
+      loop(root, ['decide', '--id', 'F-1', '--choice', choice]);
+      assert.equal(loop(root, ['start', '--fresh']).status, 'review');
+      return root;
+    };
+    const ended = loop(decidedAgain('once'), ['record'], { findings: [keptAsMinor] });
+    assert.deepEqual(ended.cards.map((card) => [card.severity, card.title]), [['P4', 'Explain the factor']]);
+    assert.doesNotMatch(ended.report, /kept before/);
+    const root = decidedAgain('keep');
+    const result = loop(root, ['record'], { findings: [scaledPrice] });
+    assert.deepEqual(result.cards.map((card) => [card.severity, card.title]), []);
+    assert.match(result.report, keptAgain);
+    assert.deepEqual(keptPrints(root), [fingerprint(namedFactor)]);
+  });
+
+  test('a finding kept during the loop and raised again under another category is not a new finding', () => {
+    const root = brokenCartRepository();
+    loop(root, ['start']);
+    assert.deepEqual(loop(root, ['record'], { findings: [{ ...doubledPrice, behaviorChange: true }] }).ask.map((item) => item.id), ['F-1']);
+    loop(root, ['decide', '--id', 'F-1', '--choice', 'keep']);
+    loop(root, ['next', '--unchanged', 'the user kept F-1 as is']);
+    const second = loop(root, ['record'], { findings: [{ ...doubledPrice, category: 'arithmetic', title: 'Total doubles every price' }] });
+    assert.deepEqual(
+      [second.decision, second.reason, second.fix.map((item) => item.id), second.ask, second.stillOpen, second.cards],
+      ['stop', 'clean', [], [], [], []],
+    );
+    assert.match(second.report, /\nKept as is at your request:\n- F-1 \[P2\] src\/cart\.js:1 Price is doubled\n/);
+    assert.doesNotMatch(second.report, /kept before/);
+    assert.match(second.report, /\nStopped: no P1 or P2 left to fix; the kept ones are listed above\n/);
+    assert.deepEqual(keptPrints(root), [fingerprint(doubledPrice)]);
+    assert.deepEqual(loop(root, ['status']).review.pendingDecisions, []);
   });
 });
 
