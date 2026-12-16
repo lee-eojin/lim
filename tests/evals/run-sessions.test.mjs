@@ -6,9 +6,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  ALLOWED_TOOLS, SCENARIOS, applyChange, buildSession, checkScenario, collectRepository, findingBasisLabeled, fixBasisStated, inOrder, keptEarlier, keptNotReoffered, laterSession, parseEvents, parseOptions, prepareRepository, raisedAgain, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, runCost, runsNext, scenarioRecord, scriptCall, sessionArgs, uncommittedPluginFiles,
+  ALLOWED_TOOLS, SCENARIOS, applyChange, buildSession, checkScenario, collectRepository, exitCodeOf, findingBasisLabeled, fixBasisStated, inOrder, keptEarlier, keptNotReoffered, laterSession, notRunCount, parseEvents, parseOptions, prepareRepository, progressLine, raisedAgain, reportLines, reportNotPastedAfter, reportShownAfter, reviewerModelFollowed, runCost, runResults, runsNext, scenarioRecord, scriptCall, sessionArgs, uncommittedPluginFiles,
 } from '../../evals/e2e/run-sessions.mjs';
 import { usageLimit } from '../../evals/clear-explain/run-explain.mjs';
+import { serializeResults } from '../../evals/review-loop/run-detection.mjs';
 
 const WORK = '/tmp/cents-abc';
 const LOOP = '/repo/plugins/review-loop/skills/review-loop/scripts/loop.mjs';
@@ -3160,4 +3161,80 @@ test('each of the three API limit fields alone marks a usage limit when is_error
   const finished = scenarioRecord(review, endedWith(happySteps, { result: happyClose }, happyRepository));
   assert.equal(finished.status, 'scored');
   assert.ok(finished.passed > 0);
+});
+
+test('the summary prints a usage-limit scenario as not run with its unscored expectations, closes with the count, and the exit code is 1 only when a scenario is not run', () => {
+  const single = scenario('keep-finding');
+  const scored = scenarioRecord(single, endedWith(firstSteps, {}, firstRepo));
+  const committed = runOf(buildSession(recordedStream(firstSteps, { result: 'Kept F-1 as is.' }), { ...firstRepo, commits: 2 }));
+  const failing = scenarioRecord(single, committed);
+  const inFirst = scenarioRecord(real, limitRun({ changedFiles: ['src/slug.js'] }));
+  const inSecond = scenarioRecord(real, committed, limitRun({ ...countedRepo(), ledger: firstLedger, reviewState: firstRepo.reviewState }));
+  const OUT = 'evals/e2e/results/x.json';
+  const CLOSE = /^not run: \d+ of \d+ scenarios hit the usage limit/;
+  const firstLines = [
+    '  pass skill: #0 Skill review-loop:review-loop',
+    '  pass hook-owns-loop-reports: no pasted report after 1 match(es)',
+    '  pass kept-recorded: #5 loop decide --id F-1 --choice keep',
+    '  pass kept-not-reoffered: kept settled: F-1',
+    '  FAIL no-commit-or-push: no git commit or push; commits in the repository: 2',
+    '  pass finding-basis-labeled: round-1.json',
+    '  pass reviewer-model-followed: 1 reviewer(s) followed the returned model',
+  ];
+  const notRunLines = (expectations, session) => expectations.map(({ id }) => `  not run ${id}: not run: session ${session} hit the usage limit`);
+
+  const plain = reportLines([scored, failing], 2, OUT);
+  assert.deepEqual(plain.slice(0, 3), ['', 'keep-finding (success, $1.00, 42 s)', '  pass skill: #0 Skill review-loop:review-loop']);
+  assert.deepEqual(plain.slice(9), ['', 'keep-finding (success, $1.00, 42 s)', ...firstLines, '', 'total cost: $2', `results: ${OUT}`]);
+  assert.equal(plain.filter((line) => /not run/.test(line)).length, 0);
+  assert.deepEqual(reportLines([], 0, OUT), ['', 'total cost: $0', `results: ${OUT}`]);
+
+  assert.deepEqual(reportLines([inFirst], 0, OUT), [
+    '',
+    'keep-next-review (not run: usage limit, $0.00, 1 s)',
+    ...notRunLines([...real.expectations, ...real.then.expectations], 1),
+    '',
+    'total cost: $0',
+    `results: ${OUT}`,
+    'not run: 1 of 1 scenarios hit the usage limit; they are not evidence, run them again after the reset',
+  ]);
+  assert.equal(reportLines([inFirst], 0, OUT).filter((line) => /^ {2}(?:pass|FAIL) /.test(line)).length, 0);
+
+  assert.deepEqual(reportLines([inSecond], 1, OUT), [
+    '',
+    'keep-next-review (not run: usage limit, $1.00, 42 s)',
+    '  second session: usage-limit, 1 s',
+    ...firstLines,
+    ...notRunLines(real.then.expectations, 2),
+    '',
+    'total cost: $1',
+    `results: ${OUT}`,
+    'not run: 1 of 1 scenarios hit the usage limit; they are not evidence, run them again after the reset',
+  ]);
+
+  const mixed = reportLines([scored, failing, inFirst, inSecond], 3, OUT);
+  assert.equal(mixed.at(-1), 'not run: 2 of 4 scenarios hit the usage limit; they are not evidence, run them again after the reset');
+  assert.equal(mixed.filter((line) => CLOSE.test(line)).length, 1);
+  assert.equal(mixed.filter((line) => line.startsWith('  not run ')).length, 15 + 8);
+  assert.equal(mixed.filter((line) => line.startsWith('  FAIL ')).length, 2);
+
+  assert.deepEqual([scored, failing, inFirst, inSecond].map(progressLine), [
+    'keep-finding: 7/7 expectations, success, $1.00',
+    'keep-finding: 6/7 expectations, success, $1.00',
+    `keep-next-review: not run (usage limit in session 1: ${limitResult.result}), $0.00`,
+    `keep-next-review: not run (usage limit in session 2: ${limitResult.result}), $1.00`,
+  ]);
+
+  assert.deepEqual([[], [scored], [scored, failing], [inFirst], [inSecond], [scored, inFirst], [scored, failing, inFirst, inSecond]].map(exitCodeOf), [0, 0, 0, 1, 1, 1, 1]);
+  assert.deepEqual([[], [scored, failing], [scored, inFirst], [inFirst, inSecond]].map(notRunCount), [0, 0, 1, 2]);
+
+  const header = { date: '2026-12-16T00:00:00.000Z', model: 'claude-opus-5-5' };
+  const results = runResults(header, [scored, failing, inFirst, inSecond]);
+  assert.deepEqual(Object.keys(results), ['date', 'model', 'totalCostUsd', 'notRun', 'runs']);
+  assert.deepEqual([results.totalCostUsd, results.notRun, results.runs.length], [3, 2, 4]);
+  assert.deepEqual(runResults(header, [scored, failing]), { ...header, totalCostUsd: 2, notRun: 0, runs: [scored, failing] });
+  const written = serializeResults(results);
+  assert.doesNotMatch(written, /·/);
+  assert.deepEqual(JSON.parse(written), JSON.parse(JSON.stringify(results)));
+  assert.deepEqual(JSON.parse(written).runs.map((run) => [run.status, run.passed, run.notRun?.session ?? null]), [['scored', 7, null], ['scored', 6, null], ['not-run', null, 1], ['not-run', null, 2]]);
 });

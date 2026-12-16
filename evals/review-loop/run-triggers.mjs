@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRunnerArgs, parseStream, pool, runClaude } from '../clear-explain/run-explain.mjs';
+import { parseRunnerArgs, parseStream, pool, runClaude, usageLimit } from '../clear-explain/run-explain.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
@@ -36,6 +36,8 @@ export function triggerRecord(request, run) {
   const { result, skills } = parseStream(run.stdout);
   const record = { id: request.id, want: request.want, prompt: request.prompt, skills, started: startedReviewLoop(skills), wallMs: run.wallMs };
   if (!result) return { ...record, error: `claude exited with ${run.signal ?? run.code}: ${(run.stderr || run.stdout).slice(-500)}` };
+  const limit = usageLimit(result);
+  if (limit) return { ...record, error: `usage limit: ${limit.message}` };
   return { ...record, stop: result.subtype, costUsd: result.total_cost_usd };
 }
 

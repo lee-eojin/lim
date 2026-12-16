@@ -37,6 +37,9 @@ session there with its own prompt, time limit, and budget. The second session do
 when the first one recorded no keep or hit the usage limit. The printed cost and the total add
 both sessions.
 
+A scenario whose session hit the usage limit is recorded as not run, with no expectation of
+that session scored. The results file is still written, and the runner exits with 1.
+
   --scenario <name>     run only this scenario (repeatable): NAMES
   --model <name>        model (default: claude-opus-5-5)
   -j, --concurrency <n> sessions at once (default: 1)
@@ -1179,6 +1182,41 @@ export function scenarioRecord(scenario, first, second = null, workDir = null) {
 
 export const runCost = (record) => (record.costUsd ?? 0) + (record.next?.costUsd ?? 0);
 
+const costOf = (record) => `$${runCost(record).toFixed(2)}`;
+
+export const notRunCount = (runs) => runs.filter((run) => run.status === 'not-run').length;
+
+export const exitCodeOf = (runs) => (notRunCount(runs) ? 1 : 0);
+
+export function progressLine(record) {
+  if (record.notRun) return `${record.scenario}: not run (usage limit in session ${record.notRun.session}: ${record.notRun.message}), ${costOf(record)}`;
+  return `${record.scenario}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, ${costOf(record)}`;
+}
+
+export function runResults(header, runs) {
+  return {
+    ...header,
+    totalCostUsd: Number(runs.reduce((sum, run) => sum + runCost(run), 0).toFixed(4)),
+    notRun: notRunCount(runs),
+    runs,
+  };
+}
+
+const outcomeOf = (item) => (item.pass === null ? 'not run' : item.pass ? 'pass' : 'FAIL');
+
+export function reportLines(runs, totalCostUsd, out) {
+  const lines = [];
+  for (const run of runs) {
+    lines.push('', `${run.scenario} (${run.notRun ? 'not run: usage limit' : run.exit}, ${costOf(run)}, ${run.wallSeconds} s)`);
+    if (run.next) lines.push(`  second session: ${run.next.exit}, ${run.next.wallSeconds} s`);
+    for (const item of run.expectations) lines.push(`  ${outcomeOf(item)} ${item.id}: ${item.evidence}`);
+  }
+  lines.push('', `total cost: $${totalCostUsd}`, `results: ${out}`);
+  const notRun = notRunCount(runs);
+  if (notRun) lines.push(`not run: ${notRun} of ${runs.length} scenarios hit the usage limit; they are not evidence, run them again after the reset`);
+  return lines;
+}
+
 async function runSession(spec, workDir, options, streamFile) {
   const run = await runClaude(sessionArgs(spec, options.model), spec.timeoutSeconds, { workDir });
   if (options.keep) writeFileSync(streamFile, run.stdout);
@@ -1250,29 +1288,22 @@ async function main() {
   const chosen = SCENARIOS.filter((scenario) => !values.scenario || values.scenario.includes(scenario.name));
   const runs = await pool(chosen.map((scenario) => async () => {
     const record = await runScenario(scenario, { model: values.model, keep: values.keep });
-    process.stderr.write(`${scenario.name}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, $${runCost(record).toFixed(2)}\n`);
+    process.stderr.write(`${progressLine(record)}\n`);
     return record;
   }), Number(values.concurrency));
-  const totalCostUsd = Number(runs.reduce((sum, run) => sum + runCost(run), 0).toFixed(4));
-  const results = {
+  const results = runResults({
     date: new Date().toISOString(),
     model: values.model,
     claudeVersion: execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(),
     commit: git(repoRoot, 'rev-parse', '--short', 'HEAD').trim(),
     uncommittedPluginFiles: uncommittedPluginFiles(),
     allowedTools: ALLOWED_TOOLS,
-    totalCostUsd,
-    runs,
-  };
+  }, runs);
   const out = defaultOut(values.model, values.label);
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, serializeResults(results).replaceAll(repoRoot, '<repo>'));
-  for (const run of runs) {
-    process.stdout.write(`\n${run.scenario} (${run.exit}, $${runCost(run).toFixed(2)}, ${run.wallSeconds} s)\n`);
-    if (run.next) process.stdout.write(`  second session: ${run.next.exit}, ${run.next.wallSeconds} s\n`);
-    for (const item of run.expectations) process.stdout.write(`  ${item.pass ? 'pass' : 'FAIL'} ${item.id}: ${item.evidence}\n`);
-  }
-  process.stdout.write(`\ntotal cost: $${totalCostUsd}\nresults: ${path.relative(repoRoot, out)}\n`);
+  process.stdout.write(`${reportLines(runs, results.totalCostUsd, path.relative(repoRoot, out)).join('\n')}\n`);
+  process.exitCode = exitCodeOf(runs);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

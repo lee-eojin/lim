@@ -17,6 +17,36 @@ test('a trigger run without a result event is an error, not a request that did n
   assert.deepEqual(summarizeTriggers([record]), { errors: 1, startedWhenWanted: 0, wanted: 0, startedWhenNotWanted: 0, notWanted: 0 });
 });
 
+test('a trigger run that hit the usage limit is an error, not a request that did not start the skill, and a max-turns stop is still counted', () => {
+  const limitStream = readFileSync(new URL('./fixtures/usage-limit.stream.jsonl', import.meta.url), 'utf8');
+  const limitResult = JSON.parse(limitStream.trim().split('\n').at(-1));
+  const error = "usage limit: You've hit your 5-hour limit · resets 8:50pm (Asia/Seoul)";
+  const run = (lines) => ({ stdout: lines.join('\n'), stderr: '', code: 0, wallMs: 5 });
+  const wanted = triggerRecord({ id: 'gate', want: true, prompt: 'p' }, { stdout: limitStream, stderr: '', code: 1, wallMs: 237 });
+  assert.deepEqual(wanted, { id: 'gate', want: true, prompt: 'p', skills: [], started: false, wallMs: 237, error });
+  const notWanted = triggerRecord({ id: 'explain', want: false, prompt: 'q' }, { stdout: limitStream, stderr: '', code: 1, wallMs: 237 });
+  assert.deepEqual([notWanted.started, notWanted.error], [false, error]);
+  const afterSkill = triggerRecord({ id: 'gate', want: true, prompt: 'p' }, run([skillCall('review-loop:review-loop'), JSON.stringify(limitResult)]));
+  assert.deepEqual([afterSkill.started, afterSkill.error], [true, error]);
+  assert.deepEqual(summarizeTriggers([wanted]), { errors: 1, startedWhenWanted: 0, wanted: 0, startedWhenNotWanted: 0, notWanted: 0 });
+  assert.deepEqual(summarizeTriggers([wanted, notWanted, afterSkill]), { errors: 3, startedWhenWanted: 0, wanted: 0, startedWhenNotWanted: 0, notWanted: 0 });
+
+  const stops = [
+    ['a max-turns stop', { subtype: 'error_max_turns', is_error: true }],
+    ['a max-turns stop without is_error', { subtype: 'error_max_turns', is_error: false }],
+    ['status 429 with is_error false', { subtype: 'success', is_error: false, api_error_status: 429 }],
+    ['the limit sentence as a normal answer', { subtype: 'success', is_error: false, result: limitResult.result }],
+  ];
+  for (const [name, fields] of stops) {
+    const result = JSON.stringify({ type: 'result', total_cost_usd: 0.02, num_turns: 2, ...fields });
+    const started = triggerRecord({ id: 'gate', want: true, prompt: 'p' }, run([skillCall('review-loop:review-loop'), result]));
+    assert.deepEqual([started.error, started.started, started.stop, started.costUsd], [undefined, true, fields.subtype, 0.02], name);
+    const quiet = triggerRecord({ id: 'explain', want: false, prompt: 'q' }, run([result]));
+    assert.deepEqual([quiet.error, quiet.started, quiet.stop], [undefined, false, fields.subtype], name);
+    assert.deepEqual(summarizeTriggers([started, quiet, wanted]), { errors: 1, startedWhenWanted: 1, wanted: 1, startedWhenNotWanted: 0, notWanted: 1 }, name);
+  }
+});
+
 test('trigger runs get the tools of a normal session and the plugin', () => {
   const args = triggerArgs('commit this', 'opus', '/plugins/review-loop');
   assert.equal(args.includes('--tools'), false);
