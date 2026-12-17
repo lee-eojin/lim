@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   answerArgs, applyEdit, calibrate, compareJudgePasses, DEFECTS, degrade, joinSentences, loadVariants, moveAnswer, paragraphs, scoreAnswer, selectDefects, worseCopy, heldOutRequests, judgePrompt, opensWithProseParagraph, parseJudgeOutput, parseOptions, parseStream, redact, rejudge, rescore, selectQuestions,
-  jsonWithoutForbiddenCharacters, skillVersion, summarize, summarizeTriggers, swapOrder, triggerArgs, triggerRequests, unblind,
+  jsonWithoutForbiddenCharacters, skillVersion, summarize, summarizeTriggers, swapOrder, triggerArgs, triggerRecord, triggerRequests, unblind,
 } from '../../evals/clear-explain/run-explain.mjs';
 
 const questionsFile = fileURLToPath(new URL('../../evals/clear-explain/questions.json', import.meta.url));
@@ -76,6 +76,50 @@ test('the trigger summary counts how often the skill started for explanations an
   assert.equal(summary.errors, 1);
   assert.equal(summary.costUsd, 0.4);
   assert.equal(summarizeTriggers([]).falseTriggerRate, null);
+});
+
+test('a trigger run that hit the usage limit is an error, not a request that did not start the skill, and a max-turns stop is still counted', () => {
+  const limitStream = readFileSync(new URL('../evals/fixtures/usage-limit.stream.jsonl', import.meta.url), 'utf8');
+  const limitResult = JSON.parse(limitStream.trim().split('\n').at(-1));
+  const error = "usage limit: You've hit your 5-hour limit · resets 8:50pm (Asia/Seoul)";
+  const skillCall = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'clear-explain:clear-explain' } }] } });
+  const run = (lines) => ({ stdout: lines.join('\n'), stderr: '', code: 0, wallMs: 5 });
+  const question = { id: 'q1', lang: 'en', prompt: 'What is X?', explain: true };
+  const other = { id: 'r1', lang: 'en', kind: 'fix', prompt: 'Fix X.', explain: false };
+
+  const limited = triggerRecord(question, { stdout: limitStream, stderr: '', code: 1, wallMs: 237 });
+  assert.deepEqual(limited, { id: 'q1', lang: 'en', kind: 'explain', explain: true, prompt: 'What is X?', skills: [], started: false, wallMs: 237, error });
+  const otherLimited = triggerRecord(other, { stdout: limitStream, stderr: '', code: 1, wallMs: 237 });
+  assert.deepEqual([otherLimited.kind, otherLimited.started, otherLimited.error], ['fix', false, error]);
+  const afterSkill = triggerRecord(question, run([skillCall, JSON.stringify(limitResult)]));
+  assert.deepEqual([afterSkill.started, afterSkill.error], [true, error]);
+  const none = { prompts: 0, started: 0 };
+  assert.deepEqual(summarizeTriggers([limited]), { explain: none, other: none, trueTriggerRate: null, falseTriggerRate: null, errors: 1, costUsd: 0, wallSeconds: 0 });
+  const allLimited = summarizeTriggers([limited, otherLimited, afterSkill]);
+  assert.deepEqual([allLimited.explain, allLimited.other, allLimited.falseTriggerRate, allLimited.errors], [none, none, null, 3]);
+
+  const missing = triggerRecord(question, { stdout: '', stderr: 'Not logged in', code: 1, wallMs: 5 });
+  assert.match(missing.error, /^claude exited with 1: Not logged in/);
+
+  const stops = [
+    ['a max-turns stop', { subtype: 'error_max_turns', is_error: true }],
+    ['a max-turns stop without is_error', { subtype: 'error_max_turns', is_error: false }],
+    ['status 429 with is_error false', { subtype: 'success', is_error: false, api_error_status: 429 }],
+    ['the limit sentence as a normal answer', { subtype: 'success', is_error: false, result: limitResult.result }],
+  ];
+  for (const [name, fields] of stops) {
+    const result = JSON.stringify({ type: 'result', total_cost_usd: 0.02, num_turns: 6, modelUsage: { 'claude-opus-5-5': { outputTokens: 40 } }, ...fields });
+    const started = triggerRecord(question, run([skillCall, result]));
+    assert.deepEqual(started, {
+      id: 'q1', lang: 'en', kind: 'explain', explain: true, prompt: 'What is X?', skills: ['clear-explain:clear-explain'], started: true, wallMs: 5,
+      stop: fields.subtype, turns: 6, model: 'claude-opus-5-5', costUsd: 0.02,
+    }, name);
+    const quiet = triggerRecord(other, run([result]));
+    assert.deepEqual([quiet.error, quiet.started, quiet.stop], [undefined, false, fields.subtype], name);
+    const summary = summarizeTriggers([started, quiet, limited, otherLimited]);
+    assert.deepEqual([summary.explain, summary.other, summary.trueTriggerRate, summary.falseTriggerRate, summary.errors, summary.costUsd],
+      [{ prompts: 1, started: 1 }, { prompts: 1, started: 0 }, 1, 0, 2, 0.04], name);
+  }
 });
 
 test('the judge prompt hides the plugin name and keeps the order it is given', () => {

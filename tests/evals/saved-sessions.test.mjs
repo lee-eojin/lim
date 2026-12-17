@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SCENARIOS } from '../../evals/e2e/run-sessions.mjs';
+import { SCENARIOS, buildSession, parseEvents, scenarioRecord } from '../../evals/e2e/run-sessions.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const e2eDir = path.join(root, 'evals/e2e');
@@ -12,32 +12,39 @@ const NO_KEEP = 'not reached: session 1 recorded no keep';
 const scenario = SCENARIOS.find((entry) => entry.name === NAME);
 const firstIds = scenario.expectations.map(({ id }) => id);
 const nextIds = scenario.then.expectations.map(({ id }) => id);
+const ids = [...firstIds, ...nextIds];
+const PATHS = ['counted', 'not-raised', 'new-finding', 'not-reached'];
+const listed = () => JSON.parse(readFileSync(path.join(e2eDir, 'keep-next-review-files.json'), 'utf8'));
+const savedRuns = (name) => JSON.parse(readFileSync(path.join(e2eDir, 'results', name), 'utf8')).runs;
+
+function savedRunPath(name, run) {
+  assert.equal(run.scenario, NAME, name);
+  assert.ok(run.status === undefined || run.status === 'scored', `${name} has status ${run.status}: a run that is not run is not evidence`);
+  assert.equal(run.exit, 'success', name);
+  assert.deepEqual(run.expectations.map(({ id }) => id), ids, name);
+  const raised = run.kept?.raisedAgain;
+  assert.ok(PATHS.includes(raised), `${name} kept.raisedAgain is ${raised}`);
+  const failed = run.expectations.filter((item) => item.pass !== true);
+  if (raised === 'not-reached') {
+    assert.equal('next' in run, false, `${name} did not reach the second session but holds one`);
+    assert.deepEqual(failed.map(({ id }) => id), ['kept-recorded', ...nextIds], name);
+    for (const item of failed.filter(({ id }) => nextIds.includes(id))) assert.equal(item.evidence, NO_KEEP, `${name} ${item.id}`);
+    return raised;
+  }
+  assert.equal(run.next?.exit, 'success', `${name} second session`);
+  assert.deepEqual(failed.map(({ id }) => id), [], `${name} reached the second session`);
+  return raised;
+}
 
 test('in the saved keep-next-review runs, every session that recorded a keep is followed by a real second review that passes all 15 expectations, at least three reached it, and at least one counted the kept finding', () => {
-  const files = JSON.parse(readFileSync(path.join(e2eDir, 'keep-next-review-files.json'), 'utf8'));
-  const ids = [...firstIds, ...nextIds];
+  const files = listed();
   assert.equal(ids.length, 15);
-  const paths = { counted: 0, 'not-raised': 0, 'new-finding': 0, 'not-reached': 0 };
+  const paths = Object.fromEntries(PATHS.map((name) => [name, 0]));
   files.forEach((name, index) => {
     assert.match(name, new RegExp(`-${NAME}-run${index + 1}\\.json$`), `entry ${index + 1} of the list must be run${index + 1}`);
-    const { runs } = JSON.parse(readFileSync(path.join(e2eDir, 'results', name), 'utf8'));
+    const runs = savedRuns(name);
     assert.equal(runs.length, 1, name);
-    const [run] = runs;
-    assert.equal(run.scenario, NAME, name);
-    assert.equal(run.exit, 'success', name);
-    assert.deepEqual(run.expectations.map(({ id }) => id), ids, name);
-    const raised = run.kept?.raisedAgain;
-    assert.ok(Object.hasOwn(paths, raised), `${name} kept.raisedAgain is ${raised}`);
-    paths[raised] += 1;
-    const failed = run.expectations.filter((item) => item.pass !== true);
-    if (raised === 'not-reached') {
-      assert.equal('next' in run, false, `${name} did not reach the second session but holds one`);
-      assert.deepEqual(failed.map(({ id }) => id), ['kept-recorded', ...nextIds], name);
-      for (const item of failed.filter(({ id }) => nextIds.includes(id))) assert.equal(item.evidence, NO_KEEP, `${name} ${item.id}`);
-      return;
-    }
-    assert.equal(run.next?.exit, 'success', `${name} second session`);
-    assert.deepEqual(failed.map(({ id }) => id), [], `${name} reached the second session`);
+    paths[savedRunPath(name, runs[0])] += 1;
   });
   const saved = readdirSync(path.join(e2eDir, 'results')).filter((name) => name.includes(`-${NAME}-run`) && name.endsWith('.json'));
   assert.deepEqual(saved.filter((name) => !files.includes(name)), [], 'saved keep-next-review runs missing from keep-next-review-files.json');
@@ -48,4 +55,24 @@ test('in the saved keep-next-review runs, every session that recorded a keep is 
   const sentence = `${files.length} runs: ${reached} reached the second session (${paths.counted} counted, ${paths['not-raised']} not raised, ${paths['new-finding']} new finding) and ${paths['not-reached']} did not reach it`;
   assert.ok(readme.includes(sentence), `evals/e2e/README.md must contain: ${sentence}`);
   for (const name of files) assert.ok(readme.includes(name), `evals/e2e/README.md does not name ${name}`);
+});
+
+test('a listed keep-next-review file whose run is not run fails the check: by its status alone, and as the recorded usage-limit stream in either session', () => {
+  const [name] = listed();
+  const [saved] = savedRuns(name);
+  const notEvidence = /has status not-run: a run that is not run is not evidence/;
+  assert.equal(savedRunPath(name, saved), saved.kept.raisedAgain);
+  assert.equal(savedRunPath(name, { ...saved, status: 'scored' }), saved.kept.raisedAgain);
+  assert.throws(() => savedRunPath(name, { ...saved, status: 'not-run' }), notEvidence);
+  const stream = readFileSync(new URL('./fixtures/usage-limit.stream.jsonl', import.meta.url), 'utf8');
+  const ran = (events, repo) => ({ run: { code: 0, signal: null, stdout: '', stderr: '', wallMs: 1000 }, session: buildSession(events, repo) });
+  const limited = ran(parseEvents(stream), {});
+  const inFirst = scenarioRecord(scenario, limited);
+  assert.deepEqual([inFirst.status, inFirst.exit, inFirst.notRun.session], ['not-run', 'usage-limit', 1]);
+  assert.throws(() => savedRunPath(name, inFirst), notEvidence);
+  const keep = { event: 'decision', id: 'F-1', fingerprint: '88ff5d327608', choice: 'keep' };
+  const first = ran([{ type: 'result', subtype: 'success', is_error: false, result: 'Kept F-1 as is.', total_cost_usd: 1 }], { ledger: [keep] });
+  const inSecond = scenarioRecord(scenario, first, ran(parseEvents(stream), { ledger: [keep] }));
+  assert.deepEqual([inSecond.status, inSecond.exit, inSecond.next.exit, inSecond.notRun.session], ['not-run', 'success', 'usage-limit', 2]);
+  assert.throws(() => savedRunPath(name, inSecond), notEvidence);
 });

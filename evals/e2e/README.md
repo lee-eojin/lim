@@ -37,6 +37,8 @@ After the session it checks expectations against four kinds of evidence:
 
 Each expectation in the results file has `pass` and the evidence for it. `--keep` keeps the repository and writes the raw stream next to it as `<folder>.stream.jsonl`. The expectation checks are pure functions of the stream, the saved state, and the scenario's fixture files; `tests/evals/run-sessions.test.mjs` tests them on recorded streams without a model.
 
+A session that hits the usage limit is recorded as not run. The runner detects it from the last `result` event: `is_error` is true, and at least one of `api_error_status` is 429, `api_error` is `"usage_limit_reached"`, or `api_error_type` is `"rate_limit_error"`. A run's `status` is `"scored"` or `"not-run"`. When it is `"not-run"`, `notRun` holds the session, the reason `"usage-limit"`, and the message, the limited session's `exit` is `"usage-limit"`, and that session's expectations have `pass` null. The results file counts these runs in a top-level `notRun`. The runner exits 1 when any run is not run, and such runs are not evidence. Delete the file and run again after the reset.
+
 ### The second session
 
 `keep-next-review` checks that a keep outlives the review it was made in, so it runs two sessions in one repository:
@@ -45,7 +47,7 @@ Each expectation in the results file has `pass` and the evidence for it. `--keep
 2. The runner copies a second uncommitted change, `fixtures/slug-readme-example` (one more example line in the README), into the same folder. It makes no commit, so the debug line is still in the diff and the reviewer can raise it again.
 3. It starts a new `claude -p` there with its own prompt, time limit, and spending limit. The prompt asks for a new review and does not mention the debug line.
 
-The loop script knows about the keep only from `.git/lim/review-loop/ledger.jsonl`, which it appends to and never rewrites. `loop start` replaces `state.json`, so finding ids start again at `F-1`, and each session is its own process. The runner therefore scores the second session on the ledger entries that session appended, and gives `keptNotReoffered` the title and quote of the finding kept in the first session. If the first session records no keep, the second does not run and its eight expectations fail as `not reached`.
+The loop script knows about the keep only from `.git/lim/review-loop/ledger.jsonl`, which it appends to and never rewrites. `loop start` replaces `state.json`, so finding ids start again at `F-1`, and each session is its own process. The runner therefore scores the second session on the ledger entries that session appended, and gives `keptNotReoffered` the title and quote of the finding kept in the first session. If the first session records no keep, the second does not run and its eight expectations fail as `not reached`. A usage limit in either session is `not-run` instead.
 
 In the results file the second session is under `next` and the kept finding is under `kept`. `kept.raisedAgain` says what the second review did with the kept line:
 
@@ -53,6 +55,7 @@ In the results file the second session is under `next` and the kept finding is u
 - `not-raised`: the reviewer did not raise it. The run can still pass; the harness limits say what that proves.
 - `new-finding`: a finding of the second review is on the kept line. `next-kept-not-a-finding` and `next-kept-counted` fail, and the evidence has both fingerprints. The script matches a keep by file and quoted line, so a reviewer that names another category does not get here. A finding gets here when its severity is higher than the keep's, when its quoted text is in the file more than once, or when it has the kept line number with another quote or none.
 - `not-reached`: the second session did not run.
+- `not-run`: a session hit the usage limit. A limit in session 1 means session 2 does not start (`runsNext` is false) and every expectation is unscored. A limit in session 2 keeps the first 7 results and leaves the 8 `next-*` expectations unscored.
 
 With `--keep` the second session's stream is `<folder>.next.stream.jsonl`.
 
@@ -182,7 +185,7 @@ How to read these numbers:
 - **The rule before the runs** was three runs, all recorded, each passing every expectation.
 - **The rule changed on 2026-12-15, after runs 1 to 3 were seen** (15/15 counted, then two with no keep). The new rule: run until three runs reach the second session, stop at run 12 at the latest, record every run, and report a not-reached run without counting it. A reached run must still pass all 15, and a `new-finding` run is still a failure. Run 10 was the third reached run.
 - **Nothing else changed.** The runner, the scoring, the prompts, and the plugin are the same for all ten runs.
-- **Two attempts are not counted and are not in the repository.** They ran under the labels of runs 2 and 3 and hit the account's usage limit: Claude answered "You've hit your 5-hour limit" in one second with no tool call, at $0. The rule before the runs allowed replacing a session that did not end with `success`, and named a rate limit as one such case. The runner recorded these two as `success`, because Claude Code returned the message as a normal result; they were replaced because no review ran.
+- **Two attempts are not counted and are not in the repository.** They ran under the labels of runs 2 and 3 and hit the account's usage limit: Claude answered "You've hit your 5-hour limit" in one second with no tool call, at $0. The rule before the runs allowed replacing a session that did not end with `success`, and named a rate limit as one such case. The runner recorded these two as `success`, because Claude Code returned the message as a normal result; they were replaced because no review ran. Since #547 the runner records such attempts as not run.
 - **The reached runs are selected, not sampled.** They are the first sessions where the reviewer raised the line. The second session is a separate process, its prompt and its note to the reviewer do not mention the line, and it is scored by rules that did not change.
 - **Why all three counted.** The saved runs predate the fix for #546. The script then matched a keep by file, category, and quote, and in each reached run both reviews named the category `correctness`. The `keep-finding` sessions of 2026-11-23 named the same line `debug-output` once and `debug-leftover` twice, which are other fingerprints. A second review that named another category then made a `new-finding`; no run here met that case.
 - **What changed after these runs.** The script now matches a keep by file and quoted line, so a second review that names another category is `counted`. Script tests cover that (B283), and B284 to B287 cover the rules around it. No live run has been made since the fix, so that case is unverified in a live session. The saved result files are unchanged.
@@ -204,6 +207,7 @@ How to read these numbers:
   - The runner calls a finding of the second review the kept line when it has the same file and either the same quote or the same line number. A finding that quotes only part of the line, with another line number, is scored `not-raised`.
   - The second session cannot answer a question. Its prompt says to start a new review if an earlier one is unfinished, because the skill otherwise asks whether to continue it.
   - The runner does not check whether Claude Code's own memory carried anything from the first session to the second. On the `counted` path that does not matter: the script, not the model, matches the finding to the keep in the ledger.
+- The usage-limit rule has been seen only on Claude Code 2.1.347 with the 5-hour limit. Other API errors (529, 401) and budget stops are still scored. A limit hit inside a subagent is not detected.
 
 ### keptNotReoffered limits
 

@@ -317,6 +317,12 @@ export function parseStream(stdout) {
   return { result: events.findLast((event) => event.type === 'result'), skills, reads };
 }
 
+export function usageLimit(result) {
+  if (result?.is_error !== true) return null;
+  const limited = result.api_error_status === 429 || result.api_error === 'usage_limit_reached' || result.api_error_type === 'rate_limit_error';
+  return limited ? { reason: 'usage-limit', message: String(result.result ?? '').slice(0, 200) } : null;
+}
+
 function tokenUsage(output) {
   const usage = output?.usage ?? {};
   const input = usage.input_tokens ?? 0;
@@ -475,12 +481,17 @@ export function triggerArgs(prompt, model, maxTurns) {
     '--model', model, '--plugin-dir', pluginDir];
 }
 
-async function triggerRun(entry, options) {
-  const run = await runClaude(triggerArgs(entry.prompt, options.model, options.maxTurns), options.timeout);
+export function triggerRecord(entry, run) {
   const { result, skills } = parseStream(run.stdout);
   const record = { id: entry.id, lang: entry.lang, kind: entry.kind ?? 'explain', explain: entry.explain, prompt: entry.prompt, skills, started: startedSkill({ skills }), wallMs: run.wallMs };
   if (!result) return { ...record, error: `claude exited with ${run.signal ?? run.code}: ${(run.stderr || run.stdout).slice(-500)}` };
+  const limit = usageLimit(result);
+  if (limit) return { ...record, error: `usage limit: ${limit.message}` };
   return { ...record, stop: result.subtype, turns: result.num_turns, model: mainModel(result), costUsd: result.total_cost_usd };
+}
+
+async function triggerRun(entry, options) {
+  return triggerRecord(entry, await runClaude(triggerArgs(entry.prompt, options.model, options.maxTurns), options.timeout));
 }
 
 export function triggerRequests(questions, others) {

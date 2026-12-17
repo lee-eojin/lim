@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRunnerArgs, parseStream, pool, runClaude } from '../clear-explain/run-explain.mjs';
+import { parseRunnerArgs, parseStream, pool, runClaude, usageLimit } from '../clear-explain/run-explain.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
@@ -36,7 +36,13 @@ export function triggerRecord(request, run) {
   const { result, skills } = parseStream(run.stdout);
   const record = { id: request.id, want: request.want, prompt: request.prompt, skills, started: startedReviewLoop(skills), wallMs: run.wallMs };
   if (!result) return { ...record, error: `claude exited with ${run.signal ?? run.code}: ${(run.stderr || run.stdout).slice(-500)}` };
+  const limit = usageLimit(result);
+  if (limit) return { ...record, error: `usage limit: ${limit.message}` };
   return { ...record, stop: result.subtype, costUsd: result.total_cost_usd };
+}
+
+export function serializeResults(results) {
+  return `${JSON.stringify(results, null, 2).replace(/[\u2014\u00b7]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)}\n`;
 }
 
 export function summarizeTriggers(records) {
@@ -107,7 +113,7 @@ async function main() {
   const name = [date, 'triggers', path.basename(values.set, '.json'), values.model, values.label].filter(Boolean).join('-');
   const out = path.join(here, 'triggers/results', `${name}.json`);
   mkdirSync(path.dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify({ date: new Date().toISOString(), model: values.model, set: path.relative(repoRoot, path.resolve(values.set)), summary, records }, null, 2)}\n`);
+  writeFileSync(out, serializeResults({ date: new Date().toISOString(), model: values.model, set: path.relative(repoRoot, path.resolve(values.set)), summary, records }));
   process.stdout.write(`results: ${out}\n`);
 }
 

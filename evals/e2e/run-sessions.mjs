@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRunnerArgs, runClaude } from '../clear-explain/run-explain.mjs';
+import { parseRunnerArgs, runClaude, usageLimit } from '../clear-explain/run-explain.mjs';
 import { serializeResults } from '../review-loop/run-detection.mjs';
 import { pool, readEvidence } from '../verify/run-benchmark.mjs';
 import { ACT, LINK, leadStarts, withoutLeftOut } from './clauses.mjs';
@@ -34,7 +34,11 @@ and no user settings, and checks the session's tool calls and the scripts' saved
 A scenario with a second step runs two sessions. After the first session it copies a second
 uncommitted change into the same repository, with no commit in between, and starts a new
 session there with its own prompt, time limit, and budget. The second session does not run
-when the first one recorded no keep. The printed cost and the total add both sessions.
+when the first one recorded no keep or hit the usage limit. The printed cost and the total add
+both sessions.
+
+A scenario whose session hit the usage limit is recorded as not run, with no expectation of
+that session scored. The results file is still written, and the runner exits with 1.
 
   --scenario <name>     run only this scenario (repeatable): NAMES
   --model <name>        model (default: claude-opus-5-5)
@@ -1020,13 +1024,27 @@ function checked(expectations, session) {
   });
 }
 
+function limitHit(scenario, session, later = null) {
+  const limits = [session, scenario.then ? later : null].map((item) => usageLimit(item?.final));
+  const index = limits.findIndex(Boolean);
+  return index === -1 ? null : { session: index + 1, ...limits[index] };
+}
+
+const unscored = (expectations, session) => expectations.map(({ id, text }) => ({
+  id, text, pass: null, evidence: `not run: session ${session} hit the usage limit`,
+}));
+
 export function checkScenario(scenario, session, later = null) {
+  const next = scenario.then?.expectations ?? [];
+  const limit = limitHit(scenario, session, later);
+  if (limit?.session === 1) return unscored([...scenario.expectations, ...next], 1);
   const first = checked(scenario.expectations, session);
   if (!scenario.then) return first;
-  const notReached = (evidence) => [...first, ...scenario.then.expectations.map(({ id, text }) => ({ id, text, pass: false, evidence }))];
+  if (limit) return [...first, ...unscored(next, 2)];
+  const notReached = (evidence) => [...first, ...next.map(({ id, text }) => ({ id, text, pass: false, evidence }))];
   if (!keptEarlier(session).length) return notReached(NO_KEEP);
   if (!later) return notReached('not reached: the second session did not run');
-  return [...first, ...checked(scenario.then.expectations, laterSession(later, session))];
+  return [...first, ...checked(next, laterSession(later, session))];
 }
 
 const git = (cwd, ...args) => execFileSync('git', [
@@ -1102,7 +1120,7 @@ export function keptEarlier(session) {
   });
 }
 
-export const runsNext = (scenario, session) => Boolean(scenario.then) && keptEarlier(session).length > 0;
+export const runsNext = (scenario, session) => Boolean(scenario.then) && !usageLimit(session.final) && keptEarlier(session).length > 0;
 
 export function laterSession(later, earlier) {
   const ledger = later.ledger.slice(earlier.ledger.length);
@@ -1119,8 +1137,9 @@ export function laterSession(later, earlier) {
 
 export function sessionRecord({ run, session }, { expectations, ledger = session.ledger, verifyRuns = false } = {}) {
   const { final } = session;
+  const exited = final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`;
   return {
-    exit: final ? final.subtype : `claude exited with ${run.signal ?? run.code}: ${short(run.stderr || run.stdout.slice(-500), 500)}`,
+    exit: usageLimit(final)?.reason ?? exited,
     wallSeconds: Math.round(run.wallMs / 1000),
     costUsd: final?.total_cost_usd ?? null,
     turns: final?.num_turns ?? null,
@@ -1138,9 +1157,13 @@ export function sessionRecord({ run, session }, { expectations, ledger = session
 }
 
 export function scenarioRecord(scenario, first, second = null, workDir = null) {
-  const expectations = checkScenario(scenario, first.session, second?.session);
+  const limit = limitHit(scenario, first.session, second?.session);
+  const later = limit?.session === 1 ? null : second;
+  const expectations = checkScenario(scenario, first.session, later?.session);
   const record = {
     scenario: scenario.name,
+    status: limit ? 'not-run' : 'scored',
+    ...(limit && { notRun: limit }),
     prompt: scenario.prompt,
     ...(workDir && { workDir }),
     ...sessionRecord(first, { expectations, verifyRuns: true }),
@@ -1148,15 +1171,51 @@ export function scenarioRecord(scenario, first, second = null, workDir = null) {
   if (scenario.then) {
     const [kept] = keptEarlier(first.session);
     const { fingerprint, file, line, title, quote, category } = kept ?? {};
-    const view = second ? laterSession(second.session, first.session) : null;
-    if (view) record.next = { prompt: scenario.then.prompt, ...sessionRecord(second, { ledger: view.ledger }) };
-    record.kept = { fingerprint, file, line, title, quote, category, raisedAgain: view && kept ? raisedAgain(view) : 'not-reached' };
+    const view = later ? laterSession(later.session, first.session) : null;
+    if (view) record.next = { prompt: scenario.then.prompt, ...sessionRecord(later, { ledger: view.ledger }) };
+    const raised = view && kept ? raisedAgain(view) : 'not-reached';
+    record.kept = { fingerprint, file, line, title, quote, category, raisedAgain: limit ? 'not-run' : raised };
   }
-  record.passed = expectations.filter((item) => item.pass).length;
+  record.passed = limit ? null : expectations.filter((item) => item.pass).length;
   return record;
 }
 
 export const runCost = (record) => (record.costUsd ?? 0) + (record.next?.costUsd ?? 0);
+
+const costOf = (record) => `$${runCost(record).toFixed(2)}`;
+
+export const notRunCount = (runs) => runs.filter((run) => run.status === 'not-run').length;
+
+export const exitCodeOf = (runs) => (notRunCount(runs) ? 1 : 0);
+
+export function progressLine(record) {
+  if (record.notRun) return `${record.scenario}: not run (usage limit in session ${record.notRun.session}: ${record.notRun.message}), ${costOf(record)}`;
+  return `${record.scenario}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, ${costOf(record)}`;
+}
+
+export function runResults(header, runs) {
+  return {
+    ...header,
+    totalCostUsd: Number(runs.reduce((sum, run) => sum + runCost(run), 0).toFixed(4)),
+    notRun: notRunCount(runs),
+    runs,
+  };
+}
+
+const outcomeOf = (item) => (item.pass === null ? 'not run' : item.pass ? 'pass' : 'FAIL');
+
+export function reportLines(runs, totalCostUsd, out) {
+  const lines = [];
+  for (const run of runs) {
+    lines.push('', `${run.scenario} (${run.notRun ? 'not run: usage limit' : run.exit}, ${costOf(run)}, ${run.wallSeconds} s)`);
+    if (run.next) lines.push(`  second session: ${run.next.exit}, ${run.next.wallSeconds} s`);
+    for (const item of run.expectations) lines.push(`  ${outcomeOf(item)} ${item.id}: ${item.evidence}`);
+  }
+  lines.push('', `total cost: $${totalCostUsd}`, `results: ${out}`);
+  const notRun = notRunCount(runs);
+  if (notRun) lines.push(`not run: ${notRun} of ${runs.length} scenarios hit the usage limit; they are not evidence, run them again after the reset`);
+  return lines;
+}
 
 async function runSession(spec, workDir, options, streamFile) {
   const run = await runClaude(sessionArgs(spec, options.model), spec.timeoutSeconds, { workDir });
@@ -1229,29 +1288,22 @@ async function main() {
   const chosen = SCENARIOS.filter((scenario) => !values.scenario || values.scenario.includes(scenario.name));
   const runs = await pool(chosen.map((scenario) => async () => {
     const record = await runScenario(scenario, { model: values.model, keep: values.keep });
-    process.stderr.write(`${scenario.name}: ${record.passed}/${record.expectations.length} expectations, ${record.exit}, $${runCost(record).toFixed(2)}\n`);
+    process.stderr.write(`${progressLine(record)}\n`);
     return record;
   }), Number(values.concurrency));
-  const totalCostUsd = Number(runs.reduce((sum, run) => sum + runCost(run), 0).toFixed(4));
-  const results = {
+  const results = runResults({
     date: new Date().toISOString(),
     model: values.model,
     claudeVersion: execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(),
     commit: git(repoRoot, 'rev-parse', '--short', 'HEAD').trim(),
     uncommittedPluginFiles: uncommittedPluginFiles(),
     allowedTools: ALLOWED_TOOLS,
-    totalCostUsd,
-    runs,
-  };
+  }, runs);
   const out = defaultOut(values.model, values.label);
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, serializeResults(results).replaceAll(repoRoot, '<repo>'));
-  for (const run of runs) {
-    process.stdout.write(`\n${run.scenario} (${run.exit}, $${runCost(run).toFixed(2)}, ${run.wallSeconds} s)\n`);
-    if (run.next) process.stdout.write(`  second session: ${run.next.exit}, ${run.next.wallSeconds} s\n`);
-    for (const item of run.expectations) process.stdout.write(`  ${item.pass ? 'pass' : 'FAIL'} ${item.id}: ${item.evidence}\n`);
-  }
-  process.stdout.write(`\ntotal cost: $${totalCostUsd}\nresults: ${path.relative(repoRoot, out)}\n`);
+  process.stdout.write(`${reportLines(runs, results.totalCostUsd, path.relative(repoRoot, out)).join('\n')}\n`);
+  process.exitCode = exitCodeOf(runs);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
