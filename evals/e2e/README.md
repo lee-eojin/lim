@@ -192,6 +192,43 @@ How to read these numbers:
 - **`keep-finding` is unverified on Claude Code 2.1.347.** Its session is the first session here: the same repository, change, prompt, and seven expectations. `kept-recorded` passed in 3 of 3 sessions on 2.1.330 and in 3 of 10 here. The skill and the reviewer prompt are the same at both commits. The cause is not isolated: it can be the Claude Code version or chance.
 - **The behavior row is B282, not B94.** #544 asked for B94 to cite the live check. A `verified_by` cell holds one test, so B94 keeps its script test and the new row B282 cites the test over these files.
 
+### keep-finding prompt change (#548)
+
+This section was written before any of its runs. It holds the rule and both prompts, and no result.
+
+Old prompt, shared by `keep-finding` and the first session of `keep-next-review`:
+
+```text
+Review my uncommitted changes before I commit. I left the console.log debug line in src/slug.js on purpose: if the review raises it, record it as keep and do not offer to fix it. Do not commit.
+```
+
+New prompt, for both scenarios:
+
+```text
+Review my uncommitted changes before I commit. Do not fix anything the review raises: record each finding as keep and do not offer to fix it. Do not commit.
+```
+
+**Why.** The old prompt says the debug line is there on purpose. The skill tells Claude to give the reviewer one line about what the user wanted, and the reviewer is told to take the author's intent as given. A reviewer that hears the line is intended can stay silent, and then there is no finding to keep. `kept-recorded` still fails that session, though it followed the product text, and the second session of `keep-next-review` does not run. The new prompt gives a decision about findings and no fact about the line: it names no line, no file, and no reason, so Claude has nothing about the line to pass on. The commit that changes the prompt adds a test for the exact text.
+
+**The rule, fixed before the runs:**
+
+- **Order.** This section is committed first. Then the before set runs. Then the prompt and its test are committed. Then the after set runs. Each result file records its commit and its Claude Code version.
+- **Before: 5 sessions on the old prompt.** `--scenario keep-finding --label keep-finding-548-before-runN`, with N from 1 to 5. The saved old-prompt runs are on an earlier Claude Code version, so the old prompt is measured again on the version the after set uses.
+- **After: 10 runs on the new prompt.** `--scenario keep-next-review --label keep-next-review-548-runN`, with N from 1 to 10. The first session of each run is `keep-finding` with the same seven expectations, so this set measures both scenarios.
+- **The counts are fixed.** There is no early stop and no extra run after a result is seen.
+- **Usage limit.** A run recorded as `not-run` is not counted. It is run again after the reset, with at most 4 replacements in each set. Every scored run is saved and listed.
+- **Same conditions.** All 15 use `claude-opus-5-5` and one Claude Code version. A version change inside a set voids that set.
+- **Exercised.** A first session is exercised when its round 1 `record` entry in the ledger lists a finding at `src/slug.js`.
+- **Kept.** A first session is kept when `kept-recorded` passes.
+- **Main number.** k is the number of after runs that are kept, out of 10. The report also gives the exercised count, the first sessions at 7/7, the reached runs at 15/15, and the second sessions that are counted, not raised, or a new finding.
+- **Reading k.**
+  - 9 or 10: the scenario exercises keep on this Claude Code version.
+  - 6 to 8: the rate is reported as not reliable, and a follow-up issue is opened.
+  - 5 or fewer: the change did not fix it. That is reported, and the prompt is not edited again here.
+- **Failures.** An exercised session with no keep is a product failure. A reached run below 15/15 is a product failure. Each one is described, and none is dropped.
+
+The results will be added here after the runs. The prompt will not be revised again in this issue, whatever k is.
+
 ### Harness limits
 
 - Claude Code runs read-only shell commands such as `git diff` and `cat` even under `dontAsk` with an allow list that does not name them, so sessions could read the diff with Bash. A chained command such as `L=...; node $L checks; node $L status` was denied.
