@@ -41,6 +41,10 @@ export function triggerRecord(request, run) {
   return { ...record, stop: result.subtype, costUsd: result.total_cost_usd };
 }
 
+export function serializeResults(results) {
+  return `${JSON.stringify(results, null, 2).replace(/[\u2014\u00b7]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)}\n`;
+}
+
 export function summarizeTriggers(records) {
   const answered = records.filter((record) => !record.error);
   const shouldStart = answered.filter((record) => record.want);
@@ -109,7 +113,7 @@ async function main() {
   const name = [date, 'triggers', path.basename(values.set, '.json'), values.model, values.label].filter(Boolean).join('-');
   const out = path.join(here, 'triggers/results', `${name}.json`);
   mkdirSync(path.dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify({ date: new Date().toISOString(), model: values.model, set: path.relative(repoRoot, path.resolve(values.set)), summary, records }, null, 2)}\n`);
+  writeFileSync(out, serializeResults({ date: new Date().toISOString(), model: values.model, set: path.relative(repoRoot, path.resolve(values.set)), summary, records }));
   process.stdout.write(`results: ${out}\n`);
 }
 
