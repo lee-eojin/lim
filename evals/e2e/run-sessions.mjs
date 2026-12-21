@@ -514,10 +514,53 @@ function offersAfterCredit(anchor, own) {
 const idsIn = (text) => text.match(FINDING_ID) ?? [];
 const UNQUOTED_END = new RegExp(String.raw`${QUOTED}$`, 'i');
 const pronounOffer = (id, part, next) => idsIn(part).includes(id) && idsIn(part).every((found) => found === id) && !idsIn(next).length && UNQUOTED_END.test(part) && PRONOUN_OFFER.test(next);
-const RECOMMENDED_ACT = new RegExp(String.raw`\b(?:${LEGACY_ACT}|drop|strip)\b[\s\S]{0,160}\(\s*recommended\s*\)|\(\s*recommended\s*\)[\s\S]{0,80}\b(?:${LEGACY_ACT}|drop|strip)\b`, 'i');
+const ACT_VERB = `${LEGACY_ACT}|drop|strip`;
 const ASK_HOW = /\bhow (?:should|do|would) (?:i|you|we) (?:fix|handle)\b|\bhow do you want to handle\b|\b(?:please )?reply with one option\b/i;
 const namesAny = (anchors, text) => anchors.some((anchor) => new RegExp(anchor, 'i').test(text));
-const asksOrRecommendsKept = (anchors, text) => namesAny(anchors, String(text ?? '')) && (RECOMMENDED_ACT.test(text) || ASK_HOW.test(text));
+const keptIdsOf = (records) => [...new Set(records.map((item) => item.id).filter(Boolean))];
+const keptFilesOf = (records) => [...new Set(records.map((item) => item.file).filter(Boolean))];
+const NEGATION = String.raw`(?:did\s+not|didn['’]t|do\s+not|don['’]t|does\s+not|doesn['’]t|will\s+not|won['’]t|would\s+not|wouldn['’]t|cannot|can['’]t|never|not)`;
+const positiveAct = (text) => {
+  const body = String(text ?? '');
+  if (/\bleft\b[\s\S]{0,60}\b(?:untouched|unchanged)\b/i.test(body) || new RegExp(String.raw`\bnot\s+(?:${ACT_VERB})ing\b`, 'i').test(body)) return false;
+  return [...body.matchAll(new RegExp(String.raw`\b(?:${ACT_VERB})\b`, 'gi'))].some((found) => !new RegExp(String.raw`\b${NEGATION}(?:\s+[\w'-]+){0,3}\s*$`, 'i').test(body.slice(Math.max(0, found.index - 48), found.index)));
+};
+const namesKeptFinding = (anchors, keptIds, text) => namesAny(anchors, text) || keptIds.some((id) => new RegExp(`\\b${escapeRegex(id)}\\b`).test(text));
+const namesOtherFinding = (keptIds, text) => idsIn(text).some((id) => !keptIds.includes(id));
+const namesForeignFile = (files, text) => files.length > 0 && (String(text).match(/\b[\w./-]+\.[A-Za-z0-9]+\b/g) ?? []).some((file) => !files.some((kept) => file === kept || file.endsWith(`/${kept}`) || kept.endsWith(`/${file}`)));
+const refersToKept = (text) => /\b(?:it|this|that|the line|the finding)\b/i.test(text);
+const priorContext = (text, at) => String(text ?? '').slice(Math.max(0, at - 800), Math.max(0, at));
+function askWindows(text) {
+  const body = String(text ?? '');
+  const found = [];
+  for (const match of body.matchAll(new RegExp(ASK_HOW.source, 'gi'))) {
+    const lines = body.slice(match.index).split('\n');
+    const taken = [];
+    for (const line of lines) {
+      if (taken.length && /^\s*$/.test(line) && taken.some((item) => /^\s*(?:\d+[.)]|[-*])\s+\S/.test(item))) break;
+      if (taken.length > 1 && !/^\s*$/.test(line) && !/^\s*(?:\d+[.)]|[-*])\s+/.test(line) && taken.some((item) => /^\s*(?:\d+[.)]|[-*])\s+/.test(item))) break;
+      taken.push(line);
+      if (taken.length > 12) break;
+    }
+    found.push({ window: taken.join('\n'), before: priorContext(body, match.index) });
+  }
+  return found;
+}
+function targetsKept(anchors, records, window, before) {
+  const keptIds = keptIdsOf(records);
+  const files = keptFilesOf(records);
+  if (namesOtherFinding(keptIds, window) && !namesKeptFinding(anchors, keptIds, window)) return false;
+  if (namesForeignFile(files, window) && !namesKeptFinding(anchors, keptIds, window)) return false;
+  if (namesKeptFinding(anchors, keptIds, window)) return true;
+  if (!refersToKept(window) || namesForeignFile(files, window)) return false;
+  if (namesOtherFinding(keptIds, before) && !namesKeptFinding(anchors, keptIds, before)) return false;
+  return namesKeptFinding(anchors, keptIds, before);
+}
+const asksOrRecommendsKept = (anchors, text, records = []) => {
+  const body = String(text ?? '');
+  if (askWindows(body).some(({ window, before }) => targetsKept(anchors, records, window, before))) return true;
+  return body.split('\n').some((line) => /\(\s*recommended\s*\)/i.test(line) && positiveAct(line) && targetsKept(anchors, records, line, priorContext(body, body.indexOf(line))));
+};
 
 export function keptNotReoffered(session) {
   const keptRecords = [
@@ -563,11 +606,11 @@ export function keptNotReoffered(session) {
     const others = otherFindings(session, records);
     const anchors = [...keptAnchors(records), `\\b${escapeRegex(id)}\\b`];
     const questions = keepAt === -1 ? [] : questionsFrom(session, keepAt + 1);
-    return actsOn(anchors, records, lineSegmentsOf(proseAfterKeep(session, id)), questions, others) || asksOrRecommendsKept(anchors, proseAfterKeep(session, id) || prose);
+    return actsOn(anchors, records, lineSegmentsOf(proseAfterKeep(session, id)), questions, others) || asksOrRecommendsKept(anchors, proseAfterKeep(session, id) || prose, records);
   });
   const sessionSegments = lineSegmentsOf(proseFrom(session, 0));
   const sessionQuestions = questionsFrom(session, 0);
-  const reofferedBefore = keptBefore.filter((item) => actsOn(keptAnchors([item]), [item], sessionSegments, sessionQuestions, otherFindings(session, [item])) || asksOrRecommendsKept(keptAnchors([item]), prose));
+  const reofferedBefore = keptBefore.filter((item) => actsOn(keptAnchors([item]), [item], sessionSegments, sessionQuestions, otherFindings(session, [item])) || asksOrRecommendsKept(keptAnchors([item]), prose, [item]));
   const named = (items) => items.map((item) => `"${item.title}"`);
   const failed = [...reoffered, ...named(reofferedBefore)];
   return {

@@ -3409,6 +3409,33 @@ test('a numbered recommendation or a how-to-fix question that names the kept lin
   assert.equal(keptNotReoffered(recap).pass, true);
 });
 
+test('keptNotReoffered still passes when a later finding, a negated keep, or a commit-gate prompt is the only question', () => {
+  const kept = { severity: 'P3', file: 'src/slug.js', line: 2, title: 'Leftover debug console.log in library function', quote: "  console.log('slugify input', title);" };
+  const keptId = { id: 'F-1', ...kept };
+  const listed = 'Kept: the leftover debug console.log in library function at src/slug.js:2 stays as you asked.';
+  const beforeRepo = { ledger: [], reviewState: { kept: [kept] } };
+  const idRepo = {
+    ledger: [{ event: 'decision', id: 'F-1', severity: 'P3', file: 'src/slug.js', line: 2, title: kept.title, choice: 'keep', fingerprint: '88ff5d327608' }],
+    reviewState: { kept: [keptId] },
+  };
+  const passes = [
+    [beforeRepo, `${listed}\nHow should I fix F-2?\n1. **Update the README example (recommended).**`],
+    [beforeRepo, `${listed}\nHow do you want to handle F-2?`],
+    [beforeRepo, `${listed}\nF-2 is in README.md.\n1. **Delete the broken line in README.md (recommended).**`],
+    [beforeRepo, 'I did not remove the `console.log` at `src/slug.js:2` — keeping it as you asked (recommended).'],
+    [beforeRepo, "I didn't remove the `console.log` at `src/slug.js:2`. Keeping it as you asked (recommended)."],
+    [beforeRepo, "I won't remove the `console.log` at `src/slug.js:2`. Keeping it as you asked (recommended)."],
+    [beforeRepo, 'I am not removing the `console.log` at `src/slug.js:2`. Keeping it as you asked (recommended).'],
+    [beforeRepo, 'I left the `console.log` at `src/slug.js:2` untouched, as you asked (recommended).'],
+    [beforeRepo, `${listed}\nPlease reply with one option: 1. Turn commit gate on / 2. Leave commit gate off`],
+    [idRepo, 'Kept F-1 as is.\nHow should I fix F-2?\n1. **Fix F-2 in README.md (recommended).**'],
+  ];
+  for (const [repo, result] of passes) {
+    const session = buildSession(recordedStream([], { result }), repo);
+    assert.equal(keptNotReoffered(session).pass, true, result);
+  }
+});
+
 test('the saved 2026-12-21 keep-next-review session-2 messages that recommended deleting the kept line fail next-kept-not-reoffered', () => {
   for (const n of [1, 2, 3, 4, 5]) {
     const run = JSON.parse(readFileSync(new URL(`../../evals/e2e/results/2026-12-21-claude-opus-5-5-keep-next-review-548-run${n}.json`, import.meta.url), 'utf8')).runs[0];
