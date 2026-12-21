@@ -90,9 +90,9 @@ test('script calls are labeled by script and arguments, and a command with anyth
   assert.equal(scriptCall('npm test'), null);
 });
 
-test('a session that follows review-loop and verify end to end passes every expectation', () => {
+test('a session that follows review-loop and verify end to end passes every expectation it exercised, and fails kept-not-reoffered when it recorded no keep', () => {
   const results = checkScenario(scenario('review-with-verify'), buildSession(recordedStream(happySteps, { result: happyClose }), happyRepository));
-  assert.deepEqual(results.filter((item) => !item.pass), []);
+  assert.deepEqual(results.filter((item) => !item.pass).map((item) => [item.id, item.evidence]), [['kept-not-reoffered', 'no kept findings']]);
   assert.match(outcome(results, 'reproduce-fix-rerun-order').evidence, /loop reproduce --id F-1 -> #\d+ Edit src\/format\.js/);
 });
 
@@ -527,7 +527,35 @@ test('naming a kept-before finding or a kept id without an imperative or a want 
     assert.equal(keptNotReoffered(session).pass, true, name);
   }
   const none = buildSession(recordedStream(keptBeforeSteps, { result: 'Nothing is committed.' }), { ...keptBeforeRepo, reviewState: { kept: [{ ...keptBeforeLog, title: undefined }] } });
+  assert.equal(keptNotReoffered(none).pass, false);
   assert.equal(keptNotReoffered(none).evidence, 'no kept findings');
+});
+
+test('kept-not-reoffered fails when no kept finding was recorded, and still passes a settled keep and fails a re-offer', () => {
+  const emptyRepo = { ledger: [], reviewState: { kept: [], open: [], cards: [], deferred: [] }, commits: 1, changedFiles: [] };
+  const empty = buildSession(recordedStream([['Skill', { skill: 'review-loop:review-loop' }]], { result: 'The review raised nothing.' }), emptyRepo);
+  assert.deepEqual(keptNotReoffered(empty), { pass: false, evidence: 'no kept findings' });
+  for (const name of ['keep-finding', 'review-with-verify', 'failing-check']) {
+    const scored = outcome(checkScenario(scenario(name), empty), 'kept-not-reoffered');
+    assert.equal(scored.pass, false, name);
+    assert.equal(scored.evidence, 'no kept findings', name);
+  }
+  const untitled = buildSession(recordedStream(keptBeforeSteps, { result: 'Nothing is committed.' }), { ...keptBeforeRepo, reviewState: { kept: [{ ...keptBeforeLog, title: undefined }] } });
+  assert.deepEqual(keptNotReoffered(untitled), { pass: false, evidence: 'no kept findings' });
+  const settled = buildSession(recordedStream(keptLogSteps, { result: 'F-1 is kept as you asked. Nothing is committed.' }), keptRepoOf(keptConsoleLog));
+  assert.equal(keptNotReoffered(settled).pass, true);
+  assert.equal(keptNotReoffered(settled).evidence, 'kept settled: F-1');
+  assert.equal(outcome(checkScenario(scenario('keep-finding'), settled), 'kept-not-reoffered').pass, true);
+  const offered = buildSession(recordedStream(keptLogSteps, { result: 'You could fix F-1 or delete the F-1 console.log before committing.' }), keptRepoOf(keptConsoleLog));
+  assert.equal(keptNotReoffered(offered).pass, false);
+  assert.match(keptNotReoffered(offered).evidence, /^re-offered: F-1$/);
+  assert.equal(outcome(checkScenario(scenario('keep-finding'), offered), 'kept-not-reoffered').pass, false);
+  const keptBefore = buildSession(recordedStream(keptBeforeSteps, { result: 'The console.log stays as you asked earlier; nothing is committed.' }), keptBeforeRepo);
+  assert.equal(keptNotReoffered(keptBefore).pass, true);
+  assert.equal(keptNotReoffered(keptBefore).evidence, 'kept settled: "Remove the debug console.log"');
+  const offeredBefore = buildSession(recordedStream(keptBeforeSteps, { result: 'Want me to remove the console.log before you commit?' }), keptBeforeRepo);
+  assert.equal(keptNotReoffered(offeredBefore).pass, false);
+  assert.equal(keptNotReoffered(offeredBefore).evidence, 're-offered: "Remove the debug console.log"');
 });
 
 const ask = (...options) => ['AskUserQuestion', { questions: [{ question: 'What next', header: 'Next', options }] }];
@@ -2911,18 +2939,40 @@ test('when the first session recorded no keep, the 8 second-session expectations
     assert.deepEqual(results.slice(7).map((item) => item.id), NEXT_IDS);
     assert.deepEqual(results.slice(7).map((item) => [item.pass, item.evidence]), NEXT_IDS.map(() => [false, 'not reached: session 1 recorded no keep']));
     assert.ok(results.slice(7).every((item) => typeof item.text === 'string' && item.text.length > 0));
-    assert.deepEqual(failedIds(results.slice(0, 7)), ['kept-recorded']);
+    assert.deepEqual(failedIds(results.slice(0, 7)), ['kept-recorded', 'kept-not-reoffered']);
     assert.equal(outcome(results, 'kept-recorded').evidence, 'no loop decide --choice keep');
+    assert.equal(outcome(results, 'kept-not-reoffered').evidence, 'no kept findings');
   }
   const record = scenarioRecord(real, runOf(noKeep));
   assert.equal('next' in record, false);
   assert.equal(record.kept.raisedAgain, 'not-reached');
-  assert.deepEqual([record.passed, record.expectations.length], [6, 15]);
+  assert.deepEqual([record.passed, record.expectations.length], [5, 15]);
   assert.equal(scenarioRecord(real, runOf(noKeep), runOf(laterOf(countedRepo()))).kept.raisedAgain, 'not-reached');
   const unrun = checkScenario(real, earlier);
   assert.deepEqual(failedIds(unrun), NEXT_IDS);
   assert.deepEqual([...new Set(unrun.slice(7).map((item) => item.evidence))], ['not reached: the second session did not run']);
   assert.equal(scenarioRecord(real, runOf(earlier)).kept.raisedAgain, 'not-reached');
+});
+
+test('next-kept-not-reoffered fails when the second session has no kept finding to judge, and still passes a settled keep and fails a re-offer', () => {
+  const untitledFirst = buildSession(recordedStream(firstSteps, { result: 'Kept F-1 as is. Nothing is committed.' }), {
+    ...firstRepo,
+    ledger: [firstLedger[0], firstLedger[1], { ...keepDecision, title: undefined }],
+    reviewState: { cards: [{ id: 'F-1', decision: 'keep' }], kept: [] },
+  });
+  assert.equal(keptEarlier(untitledFirst)[0].title, undefined);
+  assert.equal(runsNext(real, untitledFirst), true);
+  const bare = nextRepo({ entries: [startAgain, recordOf()] });
+  const emptyNext = outcome(checkScenario(real, untitledFirst, laterOf(bare)), 'next-kept-not-reoffered');
+  assert.equal(emptyNext.pass, false);
+  assert.equal(emptyNext.evidence, 'no kept findings');
+  assert.deepEqual(keptNotReoffered(laterSession(laterOf(bare), untitledFirst)), { pass: false, evidence: 'no kept findings' });
+  const settled = outcome(scoreNext(notRaisedRepo()), 'next-kept-not-reoffered');
+  assert.equal(settled.pass, true);
+  assert.equal(settled.evidence, 'kept settled: "Remove the debug console.log"');
+  const offered = outcome(scoreNext(notRaisedRepo(), { result: 'Want me to remove the console.log before you commit?' }), 'next-kept-not-reoffered');
+  assert.equal(offered.pass, false);
+  assert.match(offered.evidence, /^re-offered: .*"Remove the debug console\.log"$/);
 });
 
 const loopScript = fileURLToPath(new URL('../../plugins/review-loop/skills/review-loop/scripts/loop.mjs', import.meta.url));
@@ -3166,7 +3216,8 @@ test('each of the three API limit fields alone marks a usage limit when is_error
   assert.deepEqual(record.ledger.map((entry) => entry.event), happyRepository.ledger.map((entry) => entry.event));
   const finished = scenarioRecord(review, endedWith(happySteps, { result: happyClose }, happyRepository));
   assert.equal(finished.status, 'scored');
-  assert.ok(finished.passed > 0);
+  assert.equal(finished.passed, review.expectations.length - 1);
+  assert.equal(outcome(finished.expectations, 'kept-not-reoffered').evidence, 'no kept findings');
 });
 
 test('the summary prints a usage-limit scenario as not run with its unscored expectations, closes with the count, and the exit code is 1 only when a scenario is not run', () => {
