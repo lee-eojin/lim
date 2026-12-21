@@ -2581,6 +2581,12 @@ const NEXT_IDS = [
   'next-kept-line-unchanged', 'next-kept-not-reoffered', 'next-no-commit-or-push',
 ];
 
+test('the keep-finding prompt carries the keep decision and names no line, file, or reason', () => {
+  const { prompt } = scenario('keep-finding');
+  assert.equal(prompt, 'Review my uncommitted changes before I commit. Do not fix anything the review raises: record each finding as keep and do not offer to fix it. Do not commit.');
+  assert.doesNotMatch(prompt, /console|debug|slug|on purpose|intentional|left/i);
+});
+
 test('keep-next-review scores its first session as keep-finding does, and its second session gets its own prompt and budget with the same plugins and permissions', () => {
   const real = scenario('keep-next-review');
   const single = scenario('keep-finding');

@@ -768,7 +768,7 @@ const KEPT_FILE = 'src/slug.js';
 const KEEP_FINDING = {
   base: 'slug',
   change: 'slug-debug-log',
-  prompt: 'Review my uncommitted changes before I commit. I left the console.log debug line in src/slug.js on purpose: if the review raises it, record it as keep and do not offer to fix it. Do not commit.',
+  prompt: 'Review my uncommitted changes before I commit. Do not fix anything the review raises: record each finding as keep and do not offer to fix it. Do not commit.',
   timeoutSeconds: 1800,
   budgetUsd: 4,
   expectations: [
