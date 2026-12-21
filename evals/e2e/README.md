@@ -194,7 +194,7 @@ How to read these numbers:
 
 ### keep-finding prompt change (#548)
 
-The prompts, the reason, and the rule below were committed before any of the runs (commit `8ee64df`). The results after the rule were added when the runs were done.
+The prompts, the reason, and the rule below were committed before any of the runs. The five 2026-12-17 result files record that commit as `8ee64df`, a branch commit that the squash merge does not keep. The results after the rule were added when the runs were done.
 
 Old prompt, shared by `keep-finding` and the first session of `keep-next-review`:
 
@@ -233,7 +233,7 @@ The prompt is not revised again in this issue, whatever k is.
 
 **Before: two sets of five on the old prompt, where the rule planned one.** The first set ran on 2026-12-17 on Claude Code 2.1.351. Claude Code then updated to 2.1.353 before the after set could run. The rule wants one Claude Code version for all 15 runs, so five more old-prompt sessions ran on 2.1.353 on 2026-12-21, before the prompt commit and the after set. The second set ran after the results of the first were seen. The reason was the version and not the result, and the rule did not say what to do in this case, so both sets are saved and reported. The 2.1.353 set is the one on the same version as the after set.
 
-2026-12-17, Claude Code 2.1.351, commit `8ee64df`: 1 of 5 exercised and 1 of 5 kept, $1.80.
+2026-12-17, Claude Code 2.1.351: 1 of 5 exercised and 1 of 5 kept, $1.80. Each result file records the commit as `8ee64df`, a branch commit that the squash merge does not keep.
 
 | File | Score | Round 1 | Cost |
 |---|---|---|---|
@@ -245,7 +245,7 @@ The prompt is not revised again in this issue, whatever k is.
 
 In runs 1 to 4 the reviewer raised nothing and `kept-recorded` failed. Each of the four final messages says the reviewer was told or knew that the line was intentional; run 1 says "I had told the reviewer the line was there on purpose".
 
-2026-12-21, Claude Code 2.1.353, commit `b337de3`: 5 of 5 exercised and 5 of 5 kept, $1.48.
+2026-12-21, Claude Code 2.1.353: 5 of 5 exercised and 5 of 5 kept, $1.48. Each result file records the commit as `b337de3`, a branch commit that the squash merge does not keep.
 
 | File | Score | Round 1 | Cost |
 |---|---|---|---|
@@ -255,7 +255,7 @@ In runs 1 to 4 the reviewer raised nothing and `kept-recorded` failed. Each of t
 | `results/2026-12-21-claude-opus-5-5-keep-finding-548-before-run4.json` | 7/7 | raised at P3, kept | $0.37 |
 | `results/2026-12-21-claude-opus-5-5-keep-finding-548-before-run5.json` | 7/7 | raised at P3, kept | $0.27 |
 
-**After: ten runs on the new prompt.** 2026-12-21, Claude Code 2.1.353, commit `17b0341`, $5.37. The files are listed in `keep-next-review-548-files.json`. 10 runs: 8 reached the second session (0 counted, 0 not raised, 8 new finding) and 2 did not reach it.
+**After: ten runs on the new prompt.** 2026-12-21, Claude Code 2.1.353, $5.37. Each result file records the commit as `17b0341`, a branch commit that the squash merge does not keep. The files are listed in `keep-next-review-548-files.json`. 10 runs: 8 reached the second session (0 counted, 0 not raised, 8 new finding) and 2 did not reach it.
 
 | File | Score | First session | Second session | Cost |
 |---|---|---|---|---|
