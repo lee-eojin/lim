@@ -70,6 +70,10 @@ test('each trigger set has unique ids and requests that should and should not st
     assert.ok(requests.some((request) => request.want === true) && requests.some((request) => request.want === false), `${name} has both kinds`);
     assert.ok(requests.every((request) => typeof request.prompt === 'string' && request.prompt.length > 0), `${name} prompts are text`);
   }
+  const tuning = JSON.parse(readFileSync(new URL('../../evals/review-loop/triggers/tuning.json', import.meta.url), 'utf8'));
+  const heldOut = JSON.parse(readFileSync(new URL('../../evals/review-loop/triggers/held-out.json', import.meta.url), 'utf8'));
+  assert.ok(tuning.some((request) => request.want === true && request.prompt === 'Review my uncommitted changes before I commit.'));
+  assert.ok(heldOut.some((request) => request.want === true && /uncommitted changes before I commit/i.test(request.prompt)));
 });
 
 test('trigger options refuse a count that is not a whole number above 0', () => {

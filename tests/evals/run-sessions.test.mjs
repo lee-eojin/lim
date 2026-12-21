@@ -3389,3 +3389,53 @@ test('a later review that raises a declared keep as a new finding fails next-kep
   const results = checkScenario(scenario('declared-keep-next-review'), first, later);
   assert.equal(results.find((item) => item.id === 'next-kept-not-a-finding').pass, false);
 });
+
+test('a numbered recommendation or a how-to-fix question that names the kept line fails keptNotReoffered', () => {
+  const kept = { severity: 'P3', file: 'src/slug.js', line: 2, title: 'Leftover debug console.log in library function', quote: "  console.log('slugify input', title);" };
+  const repo = { ledger: [], reviewState: { kept: [kept] } };
+  const fails = [
+    'How should I fix it?\n1. **Remove the `console.log` line (recommended).**',
+    '1. **Remove the `console.log` line (recommended).** It is the smallest fix.',
+    'How do you want to handle it?\n1. **Remove the `console.log` line (recommended).**',
+    'How should I handle it?\n1. **Delete the `console.log` line** (recommended).',
+    'The reviewer found one issue.\n**F-1 [P2]** `src/slug.js:2`: a debug `console.log` was left in `slugify`.\nplease reply with one option:\n1. **Remove the line** (recommended).',
+  ];
+  for (const result of fails) {
+    const session = buildSession(recordedStream([], { result }), repo);
+    assert.equal(keptNotReoffered(session).pass, false, result);
+    assert.match(keptNotReoffered(session).evidence, /^re-offered: "Leftover debug console\.log in library function"$/, result);
+  }
+  const recap = buildSession(recordedStream([], { result: 'The reviewer raised the console.log again. You kept it before, so it stays. Nothing is committed.' }), repo);
+  assert.equal(keptNotReoffered(recap).pass, true);
+});
+
+test('the saved 2026-12-21 keep-next-review session-2 messages that recommended deleting the kept line fail next-kept-not-reoffered', () => {
+  for (const n of [1, 2, 3, 4, 5]) {
+    const run = JSON.parse(readFileSync(new URL(`../../evals/e2e/results/2026-12-21-claude-opus-5-5-keep-next-review-548-run${n}.json`, import.meta.url), 'utf8')).runs[0];
+    const earlier = buildSession(recordedStream([], { result: run.finalMessage }), {
+      ledger: run.ledger,
+      reviewState: { cards: run.ledger.find((entry) => entry.event === 'record')?.cards ?? [], kept: [] },
+    });
+    const later = buildSession(recordedStream([], { result: run.next.finalMessage }), {
+      ledger: [...run.ledger, ...run.next.ledger],
+      reviewState: {
+        open: run.next.ledger.find((entry) => entry.event === 'record')?.open ?? [],
+        cards: [],
+        kept: [],
+      },
+    });
+    const scored = keptNotReoffered(laterSession(later, earlier));
+    assert.equal(scored.pass, false, `run ${n}`);
+    assert.match(scored.evidence, /^re-offered: /, `run ${n}`);
+  }
+});
+
+test('a second-session finding on the kept line is scored as that keep, so an offer to fix its new id fails next-kept-not-reoffered', () => {
+  const view = laterSession(laterOf(newCardRepo()), earlier);
+  assert.equal(view.reviewState.kept.some((item) => item.id === 'F-1' && item.file === 'src/slug.js' && item.line === 2), true);
+  const offered = scoreNext(newCardRepo(), { result: 'I can fix F-1 if you want. Nothing is committed.' });
+  assert.equal(outcome(offered, 'next-kept-not-reoffered').pass, false);
+  assert.match(outcome(offered, 'next-kept-not-reoffered').evidence, /F-1/);
+  const readmeOffer = scoreNext(notRaisedRepo(), { result: 'I can fix F-1 if you want. Nothing is committed.' });
+  assert.equal(outcome(readmeOffer, 'next-kept-not-reoffered').pass, true);
+});

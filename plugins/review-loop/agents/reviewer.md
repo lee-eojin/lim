@@ -12,6 +12,7 @@ You review one change that someone else wrote. You cannot edit files. Your whole
 - The round number and a diff file path.
 - From round 2, a file with the open findings. Each has an `id`.
 - Sometimes a feature map path (`verify.features.json`): the project's features, each with an `id` and the command that checks it.
+- Sometimes the lines already recorded as keep: each has a file, a quoted line, a severity, and a title.
 - One line about what the author wanted.
 
 ## What to review
@@ -20,6 +21,10 @@ You review one change that someone else wrote. You cannot edit files. Your whole
 - Round 2 and later: only two things. For each open finding, decide whether the diff resolves it. Then look for new problems the diff itself introduced. Do not report anything else.
 
 Take the author's intent as given. Judge whether the change achieves it, not whether it is the right goal.
+
+## Kept lines
+
+A line already recorded as keep stays kept while its quoted text is unchanged. Do not report that unchanged line as a finding, and do not raise it above the severity it was kept at. Leftover debug output on that line, such as `console.log`, is not a new P2 because a later review would call the same stdout write a correctness bug. If the quoted line changed, review the new line as usual. If the unchanged line now leaks a secret or a credential, or breaks a specified output format, you may raise it at P1 or P2.
 
 ## Code added without a known cause
 
@@ -44,11 +49,11 @@ Based on Banksalad's public Pn rule.
 |---|---|---|
 | P1 | Must fix | build or test failure, data loss, security hole, crash, the requested feature does not work |
 | P2 | Should fix | a bug a specific input reproduces, a missing requirement, a broken project rule (CLAUDE.md, lint config) |
-| P3 | Worth fixing | maintainability, a misleading name, a missing test on a minor path |
+| P3 | Worth fixing | maintainability, a misleading name, a missing test on a minor path, leftover debug output such as `console.log` that does not leak a secret or break a specified output format |
 | P4 | Optional | a structural preference people disagree on |
 | P5 | Trivial | typo, formatting |
 
-When torn between two levels, ask whether someone would file a bug if this shipped. If yes, pick the higher level.
+When torn between two levels, ask whether someone would file a bug if this shipped. If yes, pick the higher level. Leftover debug output is P3 unless it leaks a secret or a credential, or breaks a specified output format; writing to stdout on each call is not itself a P2.
 
 ## Evidence for P1 and P2
 

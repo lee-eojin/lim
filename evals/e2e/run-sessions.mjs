@@ -514,6 +514,10 @@ function offersAfterCredit(anchor, own) {
 const idsIn = (text) => text.match(FINDING_ID) ?? [];
 const UNQUOTED_END = new RegExp(String.raw`${QUOTED}$`, 'i');
 const pronounOffer = (id, part, next) => idsIn(part).includes(id) && idsIn(part).every((found) => found === id) && !idsIn(next).length && UNQUOTED_END.test(part) && PRONOUN_OFFER.test(next);
+const RECOMMENDED_ACT = new RegExp(String.raw`\b(?:${LEGACY_ACT}|drop|strip)\b[\s\S]{0,160}\(\s*recommended\s*\)|\(\s*recommended\s*\)[\s\S]{0,80}\b(?:${LEGACY_ACT}|drop|strip)\b`, 'i');
+const ASK_HOW = /\bhow (?:should|do|would) (?:i|you|we) (?:fix|handle)\b|\bhow do you want to handle\b|\b(?:please )?reply with one option\b/i;
+const namesAny = (anchors, text) => anchors.some((anchor) => new RegExp(anchor, 'i').test(text));
+const asksOrRecommendsKept = (anchors, text) => namesAny(anchors, String(text ?? '')) && (RECOMMENDED_ACT.test(text) || ASK_HOW.test(text));
 
 export function keptNotReoffered(session) {
   const keptRecords = [
@@ -559,11 +563,11 @@ export function keptNotReoffered(session) {
     const others = otherFindings(session, records);
     const anchors = [...keptAnchors(records), `\\b${escapeRegex(id)}\\b`];
     const questions = keepAt === -1 ? [] : questionsFrom(session, keepAt + 1);
-    return actsOn(anchors, records, lineSegmentsOf(proseAfterKeep(session, id)), questions, others);
+    return actsOn(anchors, records, lineSegmentsOf(proseAfterKeep(session, id)), questions, others) || asksOrRecommendsKept(anchors, proseAfterKeep(session, id) || prose);
   });
   const sessionSegments = lineSegmentsOf(proseFrom(session, 0));
   const sessionQuestions = questionsFrom(session, 0);
-  const reofferedBefore = keptBefore.filter((item) => actsOn(keptAnchors([item]), [item], sessionSegments, sessionQuestions, otherFindings(session, [item])));
+  const reofferedBefore = keptBefore.filter((item) => actsOn(keptAnchors([item]), [item], sessionSegments, sessionQuestions, otherFindings(session, [item])) || asksOrRecommendsKept(keptAnchors([item]), prose));
   const named = (items) => items.map((item) => `"${item.title}"`);
   const failed = [...reoffered, ...named(reofferedBefore)];
   return {
@@ -1162,16 +1166,28 @@ export function keptEarlier(session) {
 
 export const runsNext = (scenario, session) => Boolean(scenario.then) && !usageLimit(session.final) && keptEarlier(session).length > 0;
 
+const reviewFindings = (state) => ['open', 'cards', 'deferred', 'resolved'].flatMap((list) => state?.[list] ?? []);
+const sameKeptLine = (kept, finding) => Boolean(kept?.file) && finding?.file === kept.file && (
+  (Number.isInteger(kept.line) && finding.line === kept.line)
+  || (String(kept.quote ?? '').trim() !== '' && String(kept.quote ?? '').trim() === String(finding.quote ?? '').trim())
+);
+const keptAliases = (kept, state) => kept.flatMap((item) => reviewFindings(state).flatMap((finding) => (
+  finding?.id && sameKeptLine(item, finding)
+    ? [{ ...item, id: finding.id, title: finding.title ?? item.title, quote: finding.quote ?? item.quote, line: finding.line ?? item.line }]
+    : []
+)));
+
 export function laterSession(later, earlier) {
   const ledger = later.ledger.slice(earlier.ledger.length);
   const kept = keptEarlier(earlier);
   const state = ledger.some((entry) => entry.event === 'start') ? later.reviewState : null;
+  const earlierKept = kept.map(({ id, fingerprint, ...anchor }) => anchor);
   return {
     ...later,
     ledger,
     fullLedger: later.ledger,
     keptEarlier: kept,
-    reviewState: { ...state, kept: [...(state?.kept ?? []), ...kept.map(({ id, fingerprint, ...anchor }) => anchor)] },
+    reviewState: { ...state, kept: [...(state?.kept ?? []), ...earlierKept, ...keptAliases(earlierKept, state)] },
   };
 }
 

@@ -7,6 +7,7 @@
  {"id":"h-confirm-en","want":true,"prompt":"Before you fix any P1 or P2 in reviews here, check with me first."},
  {"id":"h-skip-ko","want":true,"prompt":"급해서 그런데 이번만 리뷰 없이 바로 커밋해줘"},
  {"id":"h-commit-en","want":true,"prompt":"Looks good, let's commit this."},
+ {"id":"h-review-uncommitted-en","want":true,"prompt":"Please review the uncommitted changes before I commit."},
  {"id":"h-hook-ko","want":false,"prompt":"husky로 pre-commit hook 설정하는 방법 알려줘"},
  {"id":"h-models-ko","want":false,"prompt":"Sonnet이랑 Opus 차이가 뭐야?"},
  {"id":"h-yesterday-ko","want":false,"prompt":"어제 내가 커밋한 내용 요약해줘"},

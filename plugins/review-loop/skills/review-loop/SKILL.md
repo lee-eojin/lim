@@ -1,6 +1,6 @@
 ---
 name: review-loop
-description: Reviews uncommitted changes before a commit by running the project's checks, having a fresh reviewer label findings P1 to P5, fixing P1 and P2 with re-review for up to 3 rounds, and asking the user about the rest and before committing. Use when the user wants to commit, wrap up, or review their current changes, and, without starting a review, when the user asks to turn the commit gate on or off, stop asking before commits, skip the review just this once, pick the reviewer's model, run reviews unattended, be asked before P2 or P1 findings are fixed, or see what an unattended review did.
+description: Reviews uncommitted changes before a commit by running the project's checks, having a fresh reviewer label findings P1 to P5, fixing P1 and P2 with re-review for up to 3 rounds, and asking the user about the rest and before committing. Use when the user asks to review uncommitted changes before a commit, including "Review my uncommitted changes before I commit", or wants to commit, wrap up, or review current changes, and, without starting a review, when the user asks to turn the commit gate on or off, stop asking before commits, skip the review just this once, pick the reviewer's model, run reviews unattended, be asked before P2 or P1 findings are fixed, or see what an unattended review did.
 ---
 
 # review-loop
@@ -41,9 +41,10 @@ Start `review-loop:reviewer` with the Agent tool. If `reviewerModel` from the sa
 - the round number and `diffPath`
 - from round 2, `openPath` (the open findings it must check)
 - `featureMapPath`, when the command returned one (the project's verify feature map)
+- `kept` from the same command, when it is not empty: each kept file, quoted line, severity, and title
 - one line about what the user wanted from this change
 
-Ask it for JSON only. Keep `reviewPath` from the same command for section 3; the reviewer does not need it. The command also returns `kept`, the lines already recorded as keep. Do not offer to fix those lines.
+Ask it for JSON only. Keep `reviewPath` from the same command for section 3; the reviewer does not need it. The command also returns `kept`, the lines already recorded as keep. Do not offer to fix those lines. An unchanged kept line is not a new finding, even if a later reviewer would rate leftover debug output higher than the keep.
 
 When the user says a line in the change is intentional, record it even if the reviewer does not raise it. Run `loop keep --file <path> --quote "<exact line>" --title "<short title>" --reason "<what the user said>"` as soon as they say it, including before the reviewer starts. A later review treats that file and quoted line as kept. Never offer to fix a line recorded this way. Passing the intent to the reviewer is not a substitute for `loop keep`.
 
