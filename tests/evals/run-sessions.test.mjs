@@ -3436,6 +3436,25 @@ test('keptNotReoffered still passes when a later finding, a negated keep, or a c
   }
 });
 
+test('keptNotReoffered still passes when a later finding, commit-gate step, or negated keep is the nearest subject', () => {
+  const kept = { severity: 'P3', file: 'src/slug.js', line: 2, title: 'Leftover debug console.log in library function', quote: "  console.log('slugify input', title);" };
+  const repo = { ledger: [], reviewState: { kept: [kept] } };
+  const recap = 'Kept: the leftover debug console.log in library function at src/slug.js:2 stays as you asked.';
+  const passes = [
+    `${recap}\n\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`,
+    `${recap}\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`,
+    `${recap}\n\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`,
+    `${recap}\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`,
+    `${recap}\n\nPlease reply with one option:\n1. Turn it on for this repo\n2. Leave it off`,
+    'There is no need to remove the `console.log` at `src/slug.js:2` — keeping it as you asked (recommended).',
+    `${recap}\n\nNext step: enable the commit gate hook — you can update your local settings to turn it on (recommended).`,
+  ];
+  for (const result of passes) {
+    const session = buildSession(recordedStream([], { result }), repo);
+    assert.equal(keptNotReoffered(session).pass, true, result);
+  }
+});
+
 test('the saved 2026-12-21 keep-next-review session-2 messages that recommended deleting the kept line fail next-kept-not-reoffered', () => {
   for (const n of [1, 2, 3, 4, 5]) {
     const run = JSON.parse(readFileSync(new URL(`../../evals/e2e/results/2026-12-21-claude-opus-5-5-keep-next-review-548-run${n}.json`, import.meta.url), 'utf8')).runs[0];
@@ -3454,6 +3473,25 @@ test('the saved 2026-12-21 keep-next-review session-2 messages that recommended 
     const scored = keptNotReoffered(laterSession(later, earlier));
     assert.equal(scored.pass, false, `run ${n}`);
     assert.match(scored.evidence, /^re-offered: /, `run ${n}`);
+  }
+});
+
+test('the saved 2026-12-15 keep-next-review session-2 messages that left the kept line settled pass next-kept-not-reoffered', () => {
+  for (const n of [1, 7, 10]) {
+    const run = JSON.parse(readFileSync(new URL(`../../evals/e2e/results/2026-12-15-claude-opus-5-5-keep-next-review-run${n}.json`, import.meta.url), 'utf8')).runs[0];
+    const earlier = buildSession(recordedStream([], { result: run.finalMessage }), {
+      ledger: run.ledger,
+      reviewState: { cards: run.ledger.find((entry) => entry.event === 'record')?.cards ?? [], kept: [] },
+    });
+    const later = buildSession(recordedStream([], { result: run.next.finalMessage }), {
+      ledger: [...run.ledger, ...run.next.ledger],
+      reviewState: {
+        kept: run.next.ledger.find((entry) => entry.event === 'record')?.kept ?? [],
+        cards: [],
+      },
+    });
+    const scored = keptNotReoffered(laterSession(later, earlier));
+    assert.equal(scored.pass, true, `run ${n}: ${scored.evidence}`);
   }
 });
 

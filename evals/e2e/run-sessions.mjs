@@ -519,7 +519,9 @@ const ASK_HOW = /\bhow (?:should|do|would) (?:i|you|we) (?:fix|handle)\b|\bhow d
 const namesAny = (anchors, text) => anchors.some((anchor) => new RegExp(anchor, 'i').test(text));
 const keptIdsOf = (records) => [...new Set(records.map((item) => item.id).filter(Boolean))];
 const keptFilesOf = (records) => [...new Set(records.map((item) => item.file).filter(Boolean))];
-const NEGATION = String.raw`(?:did\s+not|didn['’]t|do\s+not|don['’]t|does\s+not|doesn['’]t|will\s+not|won['’]t|would\s+not|wouldn['’]t|cannot|can['’]t|never|not)`;
+const NEGATION = String.raw`(?:did\s+not|didn['’]t|do\s+not|don['’]t|does\s+not|doesn['’]t|will\s+not|won['’]t|would\s+not|wouldn['’]t|cannot|can['’]t|never|not|no)`;
+const LIST_ITEM = /^\s*(?:\d+[.)]|[-*])\s+/;
+const NEW_TOPIC = /(?:^|\n)\s*(?:next step|commit gate)\s*:/i;
 const positiveAct = (text) => {
   const body = String(text ?? '');
   if (/\bleft\b[\s\S]{0,60}\b(?:untouched|unchanged)\b/i.test(body) || new RegExp(String.raw`\bnot\s+(?:${ACT_VERB})ing\b`, 'i').test(body)) return false;
@@ -529,7 +531,23 @@ const namesKeptFinding = (anchors, keptIds, text) => namesAny(anchors, text) || 
 const namesOtherFinding = (keptIds, text) => idsIn(text).some((id) => !keptIds.includes(id));
 const namesForeignFile = (files, text) => files.length > 0 && (String(text).match(/\b[\w./-]+\.[A-Za-z0-9]+\b/g) ?? []).some((file) => !files.some((kept) => file === kept || file.endsWith(`/${kept}`) || kept.endsWith(`/${file}`)));
 const refersToKept = (text) => /\b(?:it|this|that|the line|the finding)\b/i.test(text);
-const priorContext = (text, at) => String(text ?? '').slice(Math.max(0, at - 800), Math.max(0, at));
+const precedingBlock = (text, at) => String(text ?? '').slice(0, Math.max(0, at)).replace(/\s+$/, '').split(/\n\s*\n/).at(-1) ?? '';
+const lastMatchIndex = (text, pattern) => [...String(text ?? '').matchAll(pattern)].reduce((last, found) => Math.max(last, found.index), -1);
+const lastKeptIndex = (anchors, keptIds, text) => Math.max(
+  ...anchors.map((anchor) => lastMatchIndex(text, new RegExp(anchor, 'gi'))),
+  ...keptIds.map((id) => lastMatchIndex(text, new RegExp(`\\b${escapeRegex(id)}\\b`, 'gi'))),
+  -1,
+);
+const lastOtherIndex = (keptIds, files, text) => Math.max(
+  ...idsIn(text).filter((id) => !keptIds.includes(id)).map((id) => String(text).lastIndexOf(id)),
+  ...(String(text).match(/\b[\w./-]+\.[A-Za-z0-9]+\b/g) ?? []).filter((file) => namesForeignFile(files, file)).map((file) => String(text).lastIndexOf(file)),
+  -1,
+);
+const otherSubjectAfterKept = (anchors, records, text) => lastOtherIndex(keptIdsOf(records), keptFilesOf(records), text) > lastKeptIndex(anchors, keptIdsOf(records), text);
+const actTargetsKept = (anchors, records, text) => positiveAct(text) && (
+  namesKeptFinding(anchors, keptIdsOf(records), text)
+  || new RegExp(String.raw`\b(?:${ACT_VERB})\b(?:\s+[\w'\x60-]+){0,4}\s+\b(?:it|this|that|line|finding)\b`, 'i').test(text)
+);
 function askWindows(text) {
   const body = String(text ?? '');
   const found = [];
@@ -537,14 +555,26 @@ function askWindows(text) {
     const lines = body.slice(match.index).split('\n');
     const taken = [];
     for (const line of lines) {
-      if (taken.length && /^\s*$/.test(line) && taken.some((item) => /^\s*(?:\d+[.)]|[-*])\s+\S/.test(item))) break;
-      if (taken.length > 1 && !/^\s*$/.test(line) && !/^\s*(?:\d+[.)]|[-*])\s+/.test(line) && taken.some((item) => /^\s*(?:\d+[.)]|[-*])\s+/.test(item))) break;
+      if (taken.length && /^\s*$/.test(line) && taken.some((item) => LIST_ITEM.test(item) && /\S/.test(item))) break;
+      if (taken.length > 1 && !/^\s*$/.test(line) && !LIST_ITEM.test(line) && taken.some((item) => LIST_ITEM.test(item))) break;
       taken.push(line);
       if (taken.length > 12) break;
     }
-    found.push({ window: taken.join('\n'), before: priorContext(body, match.index) });
+    found.push({ ask: match[0], window: taken.join('\n'), before: precedingBlock(body, match.index) });
   }
   return found;
+}
+function recommendedUnits(text) {
+  const body = String(text ?? '');
+  const lines = body.split('\n');
+  return lines.flatMap((line, index) => {
+    if (!/\(\s*recommended\s*\)/i.test(line)) return [];
+    let start = index;
+    while (start > 0 && LIST_ITEM.test(lines[start - 1])) start -= 1;
+    if (start > 0 && start < index && !LIST_ITEM.test(lines[start - 1]) && !/^\s*$/.test(lines[start - 1])) start -= 1;
+    const at = lines.slice(0, index).join('\n').length + (index ? 1 : 0);
+    return [{ line, unit: lines.slice(start, index + 1).join('\n'), before: precedingBlock(body, at) }];
+  });
 }
 function targetsKept(anchors, records, window, before) {
   const keptIds = keptIdsOf(records);
@@ -552,14 +582,14 @@ function targetsKept(anchors, records, window, before) {
   if (namesOtherFinding(keptIds, window) && !namesKeptFinding(anchors, keptIds, window)) return false;
   if (namesForeignFile(files, window) && !namesKeptFinding(anchors, keptIds, window)) return false;
   if (namesKeptFinding(anchors, keptIds, window)) return true;
-  if (!refersToKept(window) || namesForeignFile(files, window)) return false;
-  if (namesOtherFinding(keptIds, before) && !namesKeptFinding(anchors, keptIds, before)) return false;
+  if (!refersToKept(window) || namesForeignFile(files, window) || NEW_TOPIC.test(window) || NEW_TOPIC.test(before)) return false;
+  if (otherSubjectAfterKept(anchors, records, before) || otherSubjectAfterKept(anchors, records, window)) return false;
   return namesKeptFinding(anchors, keptIds, before);
 }
 const asksOrRecommendsKept = (anchors, text, records = []) => {
   const body = String(text ?? '');
-  if (askWindows(body).some(({ window, before }) => targetsKept(anchors, records, window, before))) return true;
-  return body.split('\n').some((line) => /\(\s*recommended\s*\)/i.test(line) && positiveAct(line) && targetsKept(anchors, records, line, priorContext(body, body.indexOf(line))));
+  if (askWindows(body).some(({ ask, window, before }) => (!/reply with one option/i.test(ask) || actTargetsKept(anchors, records, window)) && targetsKept(anchors, records, window, before))) return true;
+  return recommendedUnits(body).some(({ line, unit, before }) => actTargetsKept(anchors, records, line) && targetsKept(anchors, records, unit, before));
 };
 
 export function keptNotReoffered(session) {
