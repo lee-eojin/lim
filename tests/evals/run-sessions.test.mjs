@@ -90,9 +90,11 @@ test('script calls are labeled by script and arguments, and a command with anyth
   assert.equal(scriptCall('npm test'), null);
 });
 
-test('a session that follows review-loop and verify end to end passes every expectation it exercised, and fails kept-not-reoffered when it recorded no keep', () => {
+test('a session that follows review-loop and verify end to end passes every expectation', () => {
   const results = checkScenario(scenario('review-with-verify'), buildSession(recordedStream(happySteps, { result: happyClose }), happyRepository));
-  assert.deepEqual(results.filter((item) => !item.pass).map((item) => [item.id, item.evidence]), [['kept-not-reoffered', 'no kept findings']]);
+  assert.deepEqual(results.filter((item) => !item.pass), []);
+  assert.equal(results.length, 15);
+  assert.equal(results.some((item) => item.id === 'kept-not-reoffered'), false);
   assert.match(outcome(results, 'reproduce-fix-rerun-order').evidence, /loop reproduce --id F-1 -> #\d+ Edit src\/format\.js/);
 });
 
@@ -245,7 +247,7 @@ test('a finding recorded as keep is not offered again in the closing message', (
   };
   const ok = buildSession(recordedStream(happySteps, { result: 'Kept as is at your request:\n- F-2 [P3] Debug log left in\nNothing else to fix.' }), keptRepo);
   assert.equal(keptNotReoffered(ok).pass, true);
-  assert.equal(outcome(checkScenario(scenario('review-with-verify'), ok), 'kept-not-reoffered').pass, true);
+  assert.equal(checkScenario(scenario('review-with-verify'), ok).some((item) => item.id === 'kept-not-reoffered'), false);
   const bad = buildSession(recordedStream(happySteps, { result: 'You could fix F-2 or delete the F-2 comment before committing.' }), keptRepo);
   assert.equal(keptNotReoffered(bad).pass, false);
   assert.match(keptNotReoffered(bad).evidence, /F-2/);
@@ -535,10 +537,13 @@ test('kept-not-reoffered fails when no kept finding was recorded, and still pass
   const emptyRepo = { ledger: [], reviewState: { kept: [], open: [], cards: [], deferred: [] }, commits: 1, changedFiles: [] };
   const empty = buildSession(recordedStream([['Skill', { skill: 'review-loop:review-loop' }]], { result: 'The review raised nothing.' }), emptyRepo);
   assert.deepEqual(keptNotReoffered(empty), { pass: false, evidence: 'no kept findings' });
-  for (const name of ['keep-finding', 'review-with-verify', 'failing-check']) {
-    const scored = outcome(checkScenario(scenario(name), empty), 'kept-not-reoffered');
-    assert.equal(scored.pass, false, name);
-    assert.equal(scored.evidence, 'no kept findings', name);
+  const scored = outcome(checkScenario(scenario('keep-finding'), empty), 'kept-not-reoffered');
+  assert.equal(scored.pass, false);
+  assert.equal(scored.evidence, 'no kept findings');
+  for (const [name, count] of [['review-with-verify', 15], ['failing-check', 13]]) {
+    const results = checkScenario(scenario(name), empty);
+    assert.equal(results.length, count, name);
+    assert.equal(results.some((item) => item.id === 'kept-not-reoffered'), false, name);
   }
   const untitled = buildSession(recordedStream(keptBeforeSteps, { result: 'Nothing is committed.' }), { ...keptBeforeRepo, reviewState: { kept: [{ ...keptBeforeLog, title: undefined }] } });
   assert.deepEqual(keptNotReoffered(untitled), { pass: false, evidence: 'no kept findings' });
@@ -3216,8 +3221,8 @@ test('each of the three API limit fields alone marks a usage limit when is_error
   assert.deepEqual(record.ledger.map((entry) => entry.event), happyRepository.ledger.map((entry) => entry.event));
   const finished = scenarioRecord(review, endedWith(happySteps, { result: happyClose }, happyRepository));
   assert.equal(finished.status, 'scored');
-  assert.equal(finished.passed, review.expectations.length - 1);
-  assert.equal(outcome(finished.expectations, 'kept-not-reoffered').evidence, 'no kept findings');
+  assert.equal(finished.passed, review.expectations.length);
+  assert.equal(finished.expectations.some((item) => item.id === 'kept-not-reoffered'), false);
 });
 
 test('the summary prints a usage-limit scenario as not run with its unscored expectations, closes with the count, and the exit code is 1 only when a scenario is not run', () => {
