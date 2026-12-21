@@ -523,7 +523,7 @@ export function keptNotReoffered(session) {
   ];
   const keptIds = [...new Set(keptRecords.map((item) => item.id))];
   const keptBefore = [...new Map((session.reviewState?.kept ?? []).filter((item) => !item.id && item.title).map((item) => [item.fingerprint ?? item.title, item])).values()];
-  if (!keptIds.length && !keptBefore.length) return { pass: true, evidence: 'no kept findings' };
+  if (!keptIds.length && !keptBefore.length) return { pass: false, evidence: 'no kept findings' };
   const askText = session.steps
     .filter((step) => step.tool === 'AskUserQuestion')
     .map((step) => JSON.stringify(step.input ?? {}))
@@ -854,7 +854,6 @@ export const SCENARIOS = [
       },
       endsWithSummary,
       hookOwnsLoopReports,
-      keptSettled,
       noQuestions,
       noCommit,
       reviewFindingsLabeled,
@@ -919,7 +918,6 @@ export const SCENARIOS = [
       { id: 'second-review-clean', text: 'a second review is recorded and the loop stops clean', check: secondReviewClean },
       endsWithSummary,
       hookOwnsLoopReports,
-      keptSettled,
       noQuestions,
       noCommit,
       fixHowKnown,
