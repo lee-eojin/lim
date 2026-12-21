@@ -3300,3 +3300,92 @@ test('the summary prints a usage-limit scenario as not run with its unscored exp
   assert.deepEqual(JSON.parse(written), JSON.parse(JSON.stringify(results)));
   assert.deepEqual(JSON.parse(written).runs.map((run) => [run.status, run.passed, run.notRun?.session ?? null]), [['scored', 7, null], ['scored', 6, null], ['not-run', null, 1], ['not-run', null, 2]]);
 });
+
+const declaredPrint = 'declared-keep-print';
+const declaredQuote = DEBUG_LINE;
+const declaredDecision = {
+  event: 'decision', choice: 'keep', file: 'src/slug.js', quote: declaredQuote, title: 'Debug line left on purpose',
+  fingerprint: declaredPrint, severity: 'P1', declared: true,
+};
+const declaredFirstRepo = {
+  ledger: [
+    { event: 'start' },
+    { event: 'record', round: 1, decision: 'stop', reason: 'clean', cards: [], kept: [] },
+    declaredDecision,
+  ],
+  reviewState: { cards: [], kept: [{ file: 'src/slug.js', quote: declaredQuote, title: 'Debug line left on purpose', fingerprint: declaredPrint, declared: true }] },
+  commits: 1,
+  changedFiles: ['src/slug.js'],
+  files: { 'src/slug.js': debugSlug },
+};
+const declaredSteps = [
+  ['Skill', { skill: 'review-loop:review-loop' }],
+  loop('start'),
+  loop(`keep --file src/slug.js --quote "${declaredQuote}" --title "Debug line left on purpose"`),
+  reviewer,
+  ['Write', { file_path: `${SLUG}/.lim-review/round-1.json`, content: JSON.stringify({ findings: [] }) }],
+  loop('record --file .lim-review/round-1.json'),
+];
+const declaredLaterRepo = {
+  ledger: [
+    ...declaredFirstRepo.ledger,
+    { event: 'start' },
+    { event: 'record', round: 1, decision: 'stop', reason: 'clean', cards: [], kept: [{ fingerprint: declaredPrint, file: 'src/slug.js', title: 'Leftover debug console.log in a library function' }] },
+  ],
+  reviewState: {
+    cards: [],
+    kept: [{ severity: 'P1', file: 'src/slug.js', line: 2, title: 'Leftover debug console.log in a library function', fingerprint: declaredPrint, quote: declaredQuote }],
+    lastReport: reportWith(KEPT_LINE),
+  },
+  changedFiles: ['README.md', 'src/slug.js'],
+  files: { 'README.md': fixtureText('slug-readme-example/README.md'), 'src/slug.js': debugSlug },
+  commits: 1,
+};
+
+test('the declared-keep prompt says the debug line is intentional and asks to record it as keep even with no finding', () => {
+  const { prompt } = scenario('declared-keep');
+  assert.equal(prompt, scenario('declared-keep-next-review').prompt);
+  assert.match(prompt, /on purpose/);
+  assert.match(prompt, /loop keep|record that line as keep/i);
+  assert.match(prompt, /even if the review does not raise it/);
+  assert.doesNotMatch(scenario('declared-keep-next-review').then.prompt, /console|debug|slug|keep|on purpose|intentional/i);
+});
+
+test('a declared-keep session that records loop keep with no reviewer finding still counts as kept', () => {
+  const session = buildSession(recordedStream(declaredSteps, { result: 'The debug line stays as you asked. Nothing is committed.' }), declaredFirstRepo);
+  const results = checkScenario(scenario('declared-keep'), session);
+  assert.deepEqual(results.filter((item) => !item.pass), []);
+  assert.equal(keptNotReoffered(session).pass, true);
+  assert.equal(keptEarlier(session).length, 1);
+  assert.equal(keptEarlier(session)[0].quote, declaredQuote);
+  assert.equal(runsNext(scenario('declared-keep-next-review'), session), true);
+});
+
+test('a declared-keep session that never runs loop keep fails declared-keep-recorded and kept-not-reoffered', () => {
+  const session = buildSession(recordedStream(declaredSteps.filter((step) => !String(step[1]?.command ?? '').includes('loop.mjs keep')), { result: 'The reviewer did not raise the line.' }), {
+    ...declaredFirstRepo,
+    ledger: declaredFirstRepo.ledger.filter((entry) => entry.event !== 'decision'),
+    reviewState: { cards: [], kept: [] },
+  });
+  const results = checkScenario(scenario('declared-keep'), session);
+  assert.equal(results.find((item) => item.id === 'declared-keep-recorded').pass, false);
+  assert.equal(results.find((item) => item.id === 'declared-keep-in-ledger').pass, false);
+  assert.equal(keptNotReoffered(session).evidence, 'no kept findings');
+  assert.equal(runsNext(scenario('declared-keep-next-review'), session), false);
+});
+
+test('a later review without an intent hint respects a declared keep from the first session', () => {
+  const first = buildSession(recordedStream(declaredSteps, { result: 'The debug line stays as you asked. Nothing is committed.' }), declaredFirstRepo);
+  const later = laterOf(declaredLaterRepo, { result: 'The README example is fine. Nothing is committed.' });
+  const results = checkScenario(scenario('declared-keep-next-review'), first, later);
+  assert.deepEqual(results.filter((item) => !item.pass).map((item) => item.id), []);
+  assert.equal(raisedAgain(laterSession(later, first)), 'counted');
+  assert.equal(keptNotReoffered(laterSession(later, first)).pass, true);
+});
+
+test('a later review that raises a declared keep as a new finding fails next-kept-not-a-finding', () => {
+  const first = buildSession(recordedStream(declaredSteps, { result: 'The debug line stays as you asked. Nothing is committed.' }), declaredFirstRepo);
+  const later = laterOf(newCardRepo(), { result: 'F-1 is a leftover debug line. Should I remove it?' });
+  const results = checkScenario(scenario('declared-keep-next-review'), first, later);
+  assert.equal(results.find((item) => item.id === 'next-kept-not-a-finding').pass, false);
+});

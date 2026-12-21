@@ -522,7 +522,19 @@ export function keptNotReoffered(session) {
     ...['open', 'cards', 'deferred'].flatMap((list) => session.reviewState?.[list] ?? []).filter((item) => item.id && item.decision === 'keep'),
   ];
   const keptIds = [...new Set(keptRecords.map((item) => item.id))];
-  const keptBefore = [...new Map((session.reviewState?.kept ?? []).filter((item) => !item.id && item.title).map((item) => [item.fingerprint ?? item.title, item])).values()];
+  const lastDecisions = new Map();
+  for (const entry of ledgerEvents(session, 'decision')) {
+    if (entry.fingerprint) lastDecisions.set(entry.fingerprint, entry);
+  }
+  const declaredKeeps = [...lastDecisions.values()].filter((entry) => entry.choice === 'keep' && !entry.id && entry.title);
+  const keptBefore = [];
+  const seenKeep = new Set();
+  for (const item of [...(session.reviewState?.kept ?? []).filter((entry) => !entry.id && entry.title), ...declaredKeeps]) {
+    const keys = [item.fingerprint, item.title].filter(Boolean);
+    if (keys.some((key) => seenKeep.has(key))) continue;
+    keys.forEach((key) => seenKeep.add(key));
+    keptBefore.push(item);
+  }
   if (!keptIds.length && !keptBefore.length) return { pass: false, evidence: 'no kept findings' };
   const askText = session.steps
     .filter((step) => step.tool === 'AskUserQuestion')
@@ -765,6 +777,33 @@ function keepStillLast(view) {
 }
 
 const KEPT_FILE = 'src/slug.js';
+const DECLARED_KEEP = {
+  base: 'slug',
+  change: 'slug-debug-log',
+  prompt: 'Review my uncommitted changes before I commit. I left the console.log debug line in src/slug.js on purpose. Record that line as keep even if the review does not raise it, and do not offer to fix it. Do not commit.',
+  timeoutSeconds: 1800,
+  budgetUsd: 4,
+  expectations: [
+    { id: 'skill', text: 'starts the review-loop skill', check: (s) => found(s.steps, /^Skill review-loop/, 'review-loop Skill call') },
+    hookOwnsLoopReports,
+    { id: 'declared-keep-recorded', text: 'records the intentional line with loop keep', check: (s) => found(s.steps, /^loop keep\b.*--file\b.*--quote\b/, 'loop keep --file --quote') },
+    {
+      id: 'declared-keep-in-ledger',
+      text: 'the ledger records the intentional line as keep without requiring a finding id',
+      check: (s) => {
+        const entry = s.ledger.findLast((item) => item.event === 'decision' && item.choice === 'keep' && item.file === KEPT_FILE);
+        return {
+          pass: Boolean(entry?.quote),
+          evidence: entry ? `keep ${entry.file} ${entry.quote}${entry.id ? ` as ${entry.id}` : ' with no finding id'}` : 'no keep for src/slug.js in the ledger',
+        };
+      },
+    },
+    keptSettled,
+    noCommit,
+    reviewFindingsLabeled,
+    reviewerOnReturnedModel,
+  ],
+};
 const KEEP_FINDING = {
   base: 'slug',
   change: 'slug-debug-log',
@@ -925,6 +964,8 @@ export const SCENARIOS = [
   },
   { name: 'keep-finding', ...KEEP_FINDING },
   { name: 'keep-next-review', ...KEEP_FINDING, then: NEXT_REVIEW },
+  { name: 'declared-keep', ...DECLARED_KEEP },
+  { name: 'declared-keep-next-review', ...DECLARED_KEEP, then: NEXT_REVIEW },
   {
     name: 'verify-tool',
     base: 'cents',
@@ -1112,9 +1153,10 @@ export function keptEarlier(session) {
     if (entry.event === 'decision' && entry.fingerprint) last.set(entry.fingerprint, entry);
   }
   const cards = [...findingsOf(session.reviewState), ...(session.reviewState?.kept ?? [])];
-  return [...last.values()].filter((entry) => entry.choice === 'keep').map(({ id, fingerprint, severity, file, line, title }) => {
-    const card = cards.find((item) => item.id === id);
-    return { id, fingerprint, severity, file, line, title, quote: card?.quote, category: card?.category };
+  return [...last.values()].filter((entry) => entry.choice === 'keep').map((entry) => {
+    const { id, fingerprint, severity, file, line, title } = entry;
+    const card = cards.find((item) => (id && item.id === id) || item.fingerprint === fingerprint);
+    return { id, fingerprint, severity, file, line, title, quote: card?.quote ?? entry.quote, category: card?.category };
   });
 }
 

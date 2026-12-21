@@ -279,7 +279,7 @@ export function renderReport(view) {
   const stillKept = kept.filter((item) => (item.decision ?? 'keep') === 'keep');
   const keptInLoop = stillKept.filter((item) => item.id);
   const decidedAgain = kept.filter((item) => !stillKept.includes(item));
-  const keptBefore = kept.filter((item) => !item.id);
+  const keptBefore = kept.filter((item) => !item.id && !item.declared);
   section('Resolved since last round:', resolved, (item) => [
     `- ${item.id} [${item.severity}] ${item.title} ${fixBasis(item)}`,
     ...repeatLines(item),
@@ -1093,7 +1093,10 @@ function ledgerKeeps(repository, oldCategories) {
     if (entry.event !== 'decision' || !entry.fingerprint) continue;
     keeps = keeps.filter((kept) => kept.fingerprint !== entry.fingerprint && !sameLine(kept, entry, oldCategories));
     if (entry.choice === 'keep') {
-      keeps.push({ fingerprint: entry.fingerprint, severity: severityOf(entry), file: entry.file, quote: entry.quote });
+      keeps.push({
+        fingerprint: entry.fingerprint, severity: severityOf(entry), file: entry.file, quote: entry.quote, title: entry.title,
+        declared: entry.declared === true,
+      });
     }
   }
   return keeps;
@@ -1150,6 +1153,87 @@ function isKept(root, kept, finding, oldCategories) {
   const quote = normalize(finding.quote);
   const content = currentContent(root, finding.file);
   return Boolean(quote) && content !== null && normalize(content).split(quote).length <= 2;
+}
+
+function quoteHits(root, file, quote) {
+  const content = currentContent(root, file);
+  if (content === null) return null;
+  return normalize(content).split(quote).length - 1;
+}
+
+function liveLedgerKeeps(repository) {
+  const oldCategories = categoriesByPrint(repository);
+  return ledgerKeeps(repository, oldCategories).filter((kept) => {
+    const quote = normalize(kept.quote);
+    if (!quote) return true;
+    const hits = quoteHits(repository.root, kept.file, quote);
+    return hits !== null && hits <= 1;
+  });
+}
+
+function declaredKeptItems(repository, { declaredOnly = false } = {}) {
+  return liveLedgerKeeps(repository).filter((kept) => !declaredOnly || kept.declared).map((kept) => ({
+    severity: kept.severity,
+    file: kept.file,
+    quote: kept.quote,
+    title: kept.title ?? normalize(kept.quote),
+    fingerprint: kept.fingerprint,
+    ...(kept.declared ? { declared: true } : {}),
+  }));
+}
+
+function lastDecisionOnLine(repository, item, oldCategories) {
+  return ledgerEvents(repository).findLast((entry) => (
+    entry.event === 'decision' && entry.fingerprint
+    && (entry.fingerprint === item.fingerprint || sameLine({
+      fingerprint: entry.fingerprint, file: entry.file, quote: entry.quote,
+    }, item, oldCategories))
+  ));
+}
+
+function settleDeclaredKeep(repository, state, keep) {
+  const oldCategories = categoriesByPrint(repository);
+  for (const item of decidableFindings(state)) {
+    if (sameLine(keep, item, oldCategories) || lineKey(item) === lineKey(keep)) item.decision = 'keep';
+  }
+  const kept = (state.kept ?? []).filter((item) => item.fingerprint !== keep.fingerprint && lineKey(item) !== lineKey(keep));
+  kept.push({
+    severity: 'P1', file: keep.file, quote: keep.quote, title: keep.title, fingerprint: keep.fingerprint, declared: true,
+  });
+  state.kept = kept;
+  saveState(repository, state);
+}
+
+function keep(cwd, options) {
+  const repository = openRepository(cwd);
+  if (typeof options.file !== 'string' || !normalize(options.file)) throw new Error('give --file <path>');
+  const quote = typeof options.quote === 'string' ? normalize(options.quote) : '';
+  if (!quote) throw new Error('give --quote <line>');
+  const file = repositoryPath(repository.root, options.file);
+  const hits = quoteHits(repository.root, file, quote);
+  if (hits === null) throw new Error(`${file} is not a file in this repository`);
+  if (hits === 0) throw new Error(`the quoted line is not in ${file}`);
+  if (hits > 1) throw new Error(`the quoted line appears more than once in ${file}`);
+  const title = typeof options.title === 'string' && normalize(options.title) ? normalize(options.title) : quote;
+  const reason = typeof options.reason === 'string' ? normalize(options.reason) : '';
+  const print = fingerprint({ file, category: 'declared-intent', quote });
+  const item = { fingerprint: print, file, quote, title };
+  const oldCategories = categoriesByPrint(repository);
+  const last = lastDecisionOnLine(repository, item, oldCategories);
+  const already = last?.choice === 'keep' && normalize(last.title) === title && normalize(last.reason ?? '') === reason;
+  if (!already) {
+    logEvent(repository, {
+      event: 'decision', choice: 'keep', file, quote, title, fingerprint: print, severity: 'P1', declared: true,
+      ...(reason ? { reason } : {}),
+    });
+  }
+  const state = readSavedState(repository);
+  if (state) settleDeclaredKeep(repository, state, item);
+  return {
+    recorded: true, choice: 'keep', file, quote, title, fingerprint: already ? last.fingerprint : print,
+    ...(already ? { already: true } : {}),
+    ...(reason ? { reason } : {}),
+  };
 }
 
 function clampRounds(value) {
@@ -1290,6 +1374,7 @@ function resumeView(repository, state) {
     cards: deciding ? state.cards.filter((card) => !card.decision) : [],
     needsProof: needsProof(repository.root, state.resolved).map(proofTarget),
     treeMatchesReview: snapshotTree(repository) === state.reviewedTree,
+    kept: declaredKeptItems(repository),
     ...featureMapFields(repository.root),
   };
 }
@@ -1319,14 +1404,14 @@ function start(cwd, options) {
   const state = {
     version: 1, runId: randomUUID(), startedAt: now(), round: 1, maxRounds, baseTree, reviewedTree, nextId: 1,
     files, reviewedFiles: files, unattended, reviewerModel,
-    open: [], resolved: [], cards: [], deferred: [], kept: [], counts: [], checks: null, awaiting: 'review', stopped: null,
+    open: [], resolved: [], cards: [], deferred: [], kept: declaredKeptItems(repository, { declaredOnly: true }), counts: [], checks: null, awaiting: 'review', stopped: null,
   };
   saveState(repository, state);
   const checks = runRoundChecks(repository, state);
   logEvent(repository, { event: 'start', reviewedTree, unattended, checks: checkEvents(checks) });
   return {
     status: 'review', round: 1, maxRounds, unattended, reviewerModel, diffPath: repository.file('round-1.diff'),
-    reviewPath: reviewPathFor(repository, 1), checks, ...leftOutField(state.checksLeftOut), ...featureMapFields(repository.root),
+    reviewPath: reviewPathFor(repository, 1), checks, ...leftOutField(state.checksLeftOut), kept: declaredKeptItems(repository), ...featureMapFields(repository.root),
   };
 }
 
@@ -1375,7 +1460,7 @@ function recordReview(repository, input) {
   const previouslyKept = (state.kept ?? []).filter((item) => !endedPrints.has(item.fingerprint));
   const undecidedCards = new Map(state.cards.filter((card) => !card.decision).map((card) => [card.fingerprint, card]));
   const decidedCards = state.cards.filter((card) => card.decision);
-  const knownPrints = new Set([...state.open, ...previouslyDeferred, ...previouslyKept, ...decidedCards].map((item) => item.fingerprint));
+  const knownPrints = new Set([...state.open, ...previouslyDeferred, ...previouslyKept.filter((item) => !item.declared), ...decidedCards].map((item) => item.fingerprint));
   const reported = [];
   const kept = [];
   for (const finding of review.findings.map((entry) => reviewerFinding(repository.root, entry))) {
@@ -1392,7 +1477,11 @@ function recordReview(repository, input) {
     const { file, line, title } = finding;
     kept.push({ severity: severityOf(finding), file, line, title, fingerprint: keep.fingerprint });
   }
-  const trackedPrints = new Set([...state.open, ...previouslyDeferred, ...previouslyKept, ...keptInLoop, ...kept].map((item) => item.fingerprint));
+  const matchedLines = new Set(kept.map((item) => lineKey(item)).filter(Boolean));
+  const carriedKept = previouslyKept.filter((item) => (
+    !kept.some((matched) => matched.fingerprint === item.fingerprint) && !(item.declared && matchedLines.has(lineKey(item)))
+  ));
+  const trackedPrints = new Set([...state.open, ...previouslyDeferred, ...carriedKept, ...keptInLoop, ...kept].map((item) => item.fingerprint));
   const newChecks = [];
   for (const finding of failingChecks) {
     const print = fingerprint(finding);
@@ -1407,7 +1496,7 @@ function recordReview(repository, input) {
       newChecks.push(finding);
     }
   }
-  const allKept = [...previouslyKept, ...keptInLoop, ...kept];
+  const allKept = [...carriedKept, ...keptInLoop, ...kept];
   const confirmSetting = readConfirm(repository);
   const inRound = [...newChecks, ...reported.filter((finding) => filesInRound.has(finding.file))];
   const classified = classify(inRound, sourcesFor, confirmSetting.severities);
@@ -1552,6 +1641,7 @@ function next(cwd, options = {}) {
   return {
     status: 'review', round: state.round, maxRounds: state.maxRounds, reviewerModel: state.reviewerModel, diffPath, openPath,
     reviewPath: reviewPathFor(repository, state.round), checks, ...leftOutField(state.checksLeftOut),
+    kept: declaredKeptItems(repository),
     ...featureMapFields(repository.root),
   };
 }
@@ -2737,7 +2827,7 @@ function status(cwd) {
   const unattended = state?.unattended === true || readUnattended(repository).enabled;
   const reviewerModel = readReviewerModel(repository);
   if (!state) {
-    return { review: null, unattended, reviewerModel, delegation, gate: gateSettings, confirm: confirmSettings, repeatedKinds, ...olderSettings(repository) };
+    return { review: null, unattended, reviewerModel, delegation, gate: gateSettings, confirm: confirmSettings, repeatedKinds, kept: declaredKeptItems(repository), ...olderSettings(repository) };
   }
   const currentTree = snapshotTree(repository);
   return {
@@ -2755,6 +2845,9 @@ function status(cwd) {
         .filter((item) => item.decision === 'rule')
         .map((item) => ({ id: item.id, drafts: item.rule?.drafts ?? [], proof: item.rule?.proof ?? null })),
       notVerifiedChecks: (state.latestChecks ?? state.checks ?? []).filter(isNotVerified).map(checkId),
+      kept: (state.kept ?? []).map(({ id, severity, file, line, title, quote, fingerprint, declared }) => ({
+        id, severity, file, line, title, quote, fingerprint, ...(declared ? { declared: true } : {}),
+      })),
       doneSteps: doneSteps(repository, state, currentTree),
       resolvedRepeats: state.resolved
         .filter((item) => item.repeat)
@@ -2767,6 +2860,7 @@ function status(cwd) {
     gate: gateSettings,
     confirm: confirmSettings,
     repeatedKinds,
+    kept: declaredKeptItems(repository),
     ...olderSettings(repository),
   };
 }
@@ -2962,7 +3056,7 @@ function summary(cwd, options) {
 }
 
 const COMMANDS = {
-  start, record, next, reproduce, decide, rule, checks: rerunChecks, delegate, gate, confirm, reviewer, unattended: setUnattended, note,
+  start, record, next, reproduce, decide, keep, rule, checks: rerunChecks, delegate, gate, confirm, reviewer, unattended: setUnattended, note,
   summary, status,
 };
 

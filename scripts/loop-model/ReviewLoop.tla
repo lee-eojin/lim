@@ -222,6 +222,22 @@ RuleCommand ==
                       /\ ledger' = after
                       /\ cmd' = [name |-> "rule", slot |-> s, outcome |-> outcome]
 
+\* keep in loop.mjs: a user-declared intentional line is written to the ledger as keep
+\* without a finding id. The slot is the file and quoted line. The command can run
+\* before start and in any later state. Record then treats a matching reviewer
+\* finding as kept, the same way as a keep decide recorded.
+KeepDeclaredCommand ==
+  /\ \E s \in Slots :
+       /\ <<s, "reviewer">> \notin ledger
+       /\ <<s, "check">> \notin ledger
+       /\ ledger' = ledger \cup {<<s, "reviewer">>}
+       /\ loop' = IF loop.awaiting # "none" /\ loop.findings[s].where \in {"open", "deferred"}
+                  THEN [loop EXCEPT !.findings[s].decision = "keep",
+                                    !.everKept = @ \cup {s},
+                                    !.notKept = @ \ {s}]
+                  ELSE loop
+       /\ cmd' = [name |-> "keep", slot |-> s]
+
 \* decide in loop.mjs. It does not look at awaiting, so it can run in any state.
 DecideCommand ==
   /\ loop.awaiting # "none"
@@ -245,7 +261,7 @@ UnattendedCommand ==
           /\ cmd' = [name |-> "unattended", on |-> on]
   /\ UNCHANGED ledger
 
-Next == StartFresh \/ StartNewRun \/ StartResume \/ Record \/ NextCommand \/ RuleCommand \/ DecideCommand \/ UnattendedCommand
+Next == StartFresh \/ StartNewRun \/ StartResume \/ Record \/ NextCommand \/ RuleCommand \/ DecideCommand \/ KeepDeclaredCommand \/ UnattendedCommand
 
 \* TLC treats states that differ only in the last command as one state.
 View == <<loop, ledger>>
