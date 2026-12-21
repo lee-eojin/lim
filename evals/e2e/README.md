@@ -270,6 +270,8 @@ In runs 1 to 4 the reviewer raised nothing and `kept-recorded` failed. Each of t
 | `results/2026-12-21-claude-opus-5-5-keep-next-review-548-run9.json` | 12/15 | 7/7, kept at P3 | new finding at P2, removed the kept line | $0.77 |
 | `results/2026-12-21-claude-opus-5-5-keep-next-review-548-run10.json` | 3/15 | 3/7, skill not started | not reached | $0.11 |
 
+`tests/evals/saved-sessions.test.mjs` reads these files through `keep-next-review-548-files.json` and fails if a file is missing from that list or from this page.
+
 The numbers the rule asks for:
 
 - **Kept:** k = 8 of 10.
