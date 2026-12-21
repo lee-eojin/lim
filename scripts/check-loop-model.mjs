@@ -248,6 +248,8 @@ export function describeTrace(trace, invariant) {
       }[cmd.outcome];
     } else if (cmd.name === 'decide') {
       text = `decide --id ${id(cmd.slot)} --choice ${cmd.choice}`;
+    } else if (cmd.name === 'keep') {
+      text = `keep --file <path> --quote <line> (${id(cmd.slot)})`;
     } else if (cmd.name === 'unattended') {
       text = `unattended ${cmd.on ? '--on' : '--off'}`;
     } else {

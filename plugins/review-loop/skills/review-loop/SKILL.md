@@ -43,7 +43,9 @@ Start `review-loop:reviewer` with the Agent tool. If `reviewerModel` from the sa
 - `featureMapPath`, when the command returned one (the project's verify feature map)
 - one line about what the user wanted from this change
 
-Ask it for JSON only. Keep `reviewPath` from the same command for section 3; the reviewer does not need it.
+Ask it for JSON only. Keep `reviewPath` from the same command for section 3; the reviewer does not need it. The command also returns `kept`, the lines already recorded as keep. Do not offer to fix those lines.
+
+When the user says a line in the change is intentional, record it even if the reviewer does not raise it. Run `loop keep --file <path> --quote "<exact line>" --title "<short title>" --reason "<what the user said>"` as soon as they say it, including before the reviewer starts. A later review treats that file and quoted line as kept. Never offer to fix a line recorded this way. Passing the intent to the reviewer is not a substitute for `loop keep`.
 
 ## 3. Record
 

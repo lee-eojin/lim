@@ -3085,6 +3085,101 @@ describe('kept findings', () => {
     assert.deepEqual(keptPrints(root), [fingerprint(doubledPrice)]);
     assert.deepEqual(loop(root, ['status']).review.pendingDecisions, []);
   });
+
+  const declaredQuote = debugLine;
+  const declaredKeep = (root, extra = []) => loop(root, [
+    'keep', '--file', 'src/slug.js', '--quote', declaredQuote, '--title', 'Debug line left on purpose', ...extra,
+  ]);
+  const declaredRepository = () => {
+    const root = createRepository({ 'src/slug.js': cleanSlug });
+    writeFiles(root, { 'src/slug.js': debugSlug });
+    return root;
+  };
+
+  test('a declared intentional line is recorded as keep without a finding id', () => {
+    const root = declaredRepository();
+    const recorded = declaredKeep(root, ['--reason', 'the user said the debug line is intentional']);
+    assert.equal(recorded.recorded, true);
+    assert.equal(recorded.choice, 'keep');
+    assert.equal(recorded.file, 'src/slug.js');
+    assert.equal(recorded.quote, declaredQuote);
+    assert.equal(recorded.id, undefined);
+    const decisions = jsonLines(ledgerFile(root)).filter((entry) => entry.event === 'decision');
+    assert.equal(decisions.length, 1);
+    assert.equal(decisions[0].choice, 'keep');
+    assert.equal(decisions[0].id, undefined);
+    assert.equal(decisions[0].file, 'src/slug.js');
+    assert.equal(decisions[0].quote, declaredQuote);
+    assert.equal(decisions[0].declared, true);
+    assert.equal(decisions[0].severity, 'P1');
+    assert.equal(loop(root, ['status']).kept[0].quote, declaredQuote);
+  });
+
+  test('a declared keep with no reviewer finding is still kept in a later review of the same line', () => {
+    const root = declaredRepository();
+    declaredKeep(root);
+    const started = loop(root, ['start']);
+    assert.equal(started.kept[0].file, 'src/slug.js');
+    assert.equal(started.kept[0].declared, true);
+    const silent = loop(root, ['record'], { findings: [] });
+    assert.deepEqual(silent.cards, []);
+    assert.doesNotMatch(silent.report, /kept before/);
+    assert.equal(loop(root, ['status']).kept[0].file, 'src/slug.js');
+    assert.equal(loop(root, ['start', '--fresh']).status, 'review');
+    const later = loop(root, ['record'], { findings: [debugLeftover, { ...debugOutput, severity: 'P2', category: 'correctness' }] });
+    assert.deepEqual(later.cards, []);
+    assert.deepEqual(later.fix, []);
+    assert.match(later.report, keptAgain);
+    assert.equal(stateFile(root).kept[0].file, 'src/slug.js');
+    assert.equal(loop(root, ['status']).review.pendingDecisions.length, 0);
+    loop(root, ['start', '--fresh']);
+    const raised = loop(root, ['record'], { findings: [{ ...debugOutput, severity: 'P1', category: 'correctness', scenario: 'debug output leaks', whyNotPrevented: 'no lint rule' }] });
+    assert.deepEqual(raised.fix, []);
+    assert.deepEqual(raised.cards, []);
+    assert.match(raised.report, /1 finding you kept before was raised again/);
+  });
+
+  test('loop keep rejects missing or bad file and quote and writes nothing', () => {
+    const root = declaredRepository();
+    const twice = `${debugSlug}export const again = () => ${declaredQuote}\n`;
+    assert.throws(() => loop(root, ['keep', '--quote', declaredQuote]), /give --file/);
+    assert.throws(() => loop(root, ['keep', '--file', 'src/slug.js']), /give --quote/);
+    assert.throws(() => loop(root, ['keep', '--file', 'src/slug.js', '--quote', '   ']), /give --quote/);
+    assert.throws(() => loop(root, ['keep', '--file', 'src/missing.js', '--quote', declaredQuote]), /not a file in this repository/);
+    assert.throws(() => loop(root, ['keep', '--file', 'src/slug.js', '--quote', 'not in the file']), /quoted line is not in/);
+    writeFiles(root, { 'src/slug.js': twice });
+    assert.throws(() => loop(root, ['keep', '--file', 'src/slug.js', '--quote', declaredQuote]), /more than once/);
+    assert.equal(existsSync(ledgerFile(root)), false);
+  });
+
+  test('recording the same declared keep twice is idempotent', () => {
+    const root = declaredRepository();
+    const first = declaredKeep(root, ['--reason', 'left on purpose']);
+    const second = declaredKeep(root, ['--reason', 'left on purpose']);
+    assert.equal(second.already, true);
+    assert.equal(second.fingerprint, first.fingerprint);
+    assert.equal(jsonLines(ledgerFile(root)).filter((entry) => entry.event === 'decision').length, 1);
+    const updated = declaredKeep(root, ['--reason', 'still intentional']);
+    assert.equal(updated.already, undefined);
+    const decisions = jsonLines(ledgerFile(root)).filter((entry) => entry.event === 'decision');
+    assert.equal(decisions.length, 2);
+    assert.equal(decisions[1].reason, 'still intentional');
+    loop(root, ['start']);
+    const result = loop(root, ['record'], { findings: [debugOutput] });
+    assert.deepEqual(result.cards, []);
+    assert.match(result.report, keptAgain);
+  });
+
+  test('a declared keep recorded during a review settles a matching finding the reviewer did raise', () => {
+    const root = declaredRepository();
+    loop(root, ['start']);
+    const recorded = loop(root, ['record'], { findings: [debugOutput] });
+    assert.equal(recorded.cards[0].id, 'F-1');
+    declaredKeep(root);
+    assert.deepEqual(loop(root, ['status']).review.pendingDecisions, []);
+    assert.equal(stateFile(root).cards[0].decision, 'keep');
+    assert.equal(loop(root, ['status']).kept.some((item) => item.quote === declaredQuote), true);
+  });
 });
 
 describe('repeated kinds', () => {

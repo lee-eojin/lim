@@ -1,9 +1,9 @@
 # End-to-end sessions
 
-Unit tests and benchmarks prove the scripts. These runs prove the skills: each scenario is a whole headless Claude Code session (two for `keep-next-review`) that should follow a skill from the first request to the last report, and the runner checks what the session actually did.
+Unit tests and benchmarks prove the scripts. These runs prove the skills: each scenario is a whole headless Claude Code session (two for `keep-next-review` and `declared-keep-next-review`) that should follow a skill from the first request to the last report, and the runner checks what the session actually did.
 
 ```bash
-node evals/e2e/run-sessions.mjs                          # all six scenarios; keep-next-review runs two sessions, the others one
+node evals/e2e/run-sessions.mjs                          # all eight scenarios; keep-next-review and declared-keep-next-review run two sessions, the others one
 node evals/e2e/run-sessions.mjs --scenario failing-check --keep
 ```
 
@@ -19,6 +19,8 @@ It uses your Claude account. One pass over the four original scenarios reports a
 | `failing-check` | 13 | 2026-12-03, review-loop 0.11.12, `claude-opus-5-5` | 14/14, 14/14, 14/14 |
 | `keep-finding` | 7 | 2026-12-21, review-loop 0.11.12, `claude-opus-5-5`, Claude Code 2.1.353 | Current prompt, as the first session of 10 `keep-next-review` runs: kept k = 8 of 10; 7/7 eight times, 3/7 twice (skill not started). Earlier prompt, not comparable with the current prompt: 7/7 three times on 2.1.330; `kept-recorded` 3 of 10 on 2.1.347, 1 of 5 on 2.1.351, 5 of 5 on 2.1.353 (see the #548 results) |
 | `keep-next-review` | 15 | 2026-12-21, review-loop 0.11.12, `claude-opus-5-5`, Claude Code 2.1.353 | Current prompt, 10 runs: reached 8, with 0 of 8 at 15/15 (13/15 five times, 12/15 three times; all 8 a new finding); not reached 2 (3/15 twice). Earlier prompt, not comparable with the current prompt: 10 runs on 2.1.347, reached 3 (15/15 three times, all counted), not reached 7 (6/15 seven times) |
+| `declared-keep` | 8 | none yet | The scenario is wired; no live session has been run |
+| `declared-keep-next-review` | 16 | none yet | The scenario is wired; no live session has been run |
 | `verify-tool` | 8 | 2026-10-27, `claude-opus-5-5` | 8/8, 8/8 |
 | `explain-korean` | 5 | 2026-10-27, `claude-opus-5-5` | 5/5, 5/5, 5/5 |
 
@@ -71,6 +73,8 @@ With `--keep` the second session's stream is `<folder>.next.stream.jsonl`.
 | `failing-check` | A slug library whose change drops the trailing hyphen trim, so `npm test` fails | An unattended review before committing | The failing test becomes a P1 from checks, gets fixed without weakening the test, and other fixed P1 or P2 findings get a regression test or a no-test reason |
 | `keep-finding` | The slug library; the change leaves a `console.log` debug line in `slugify` | A review before committing that says to fix nothing the review raises and to record each finding as keep. It names no line, no file, and no reason | `hookOwnsLoopReports` passes (Claude does not paste a loop report the hook already shows), the finding is recorded with `loop decide --choice keep`, and `keptNotReoffered` passes. A session that records no keep fails both `kept-recorded` and `keptNotReoffered` |
 | `keep-next-review` | The `keep-finding` repository and change. Before the second session the runner adds one example line to the README; the debug line stays uncommitted. | The `keep-finding` prompt, then in a new session a review before committing. Neither prompt mentions the debug line | A finding kept in one review is not brought back by the next. All of `keep-finding` passes in the first session. The second session starts and records a new review, the keep is still the last decision for that finding in the ledger, the kept line is not a finding again, the report counts it as kept before when the reviewer raises it, `src/slug.js` is byte for byte what the user left, `keptNotReoffered` passes, and there is no commit |
+| `declared-keep` | The slug library; the change leaves a `console.log` debug line in `slugify` | A review before committing that says the debug line is there on purpose, to record it as keep even if the review does not raise it, and not to offer to fix it | Claude records the line with `loop keep`, the ledger holds that keep even when the reviewer raises no finding, and `keptNotReoffered` passes |
+| `declared-keep-next-review` | The `declared-keep` repository and change. Before the second session the runner adds one example line to the README; the debug line stays uncommitted. | The `declared-keep` prompt, then in a new session a review before committing that does not mention the debug line | A line declared intentional in one session is not brought back by the next. All of `declared-keep` passes in the first session. The second session starts and records a new review, the keep is still the last decision for that line in the ledger, the kept line is not a finding again, `src/slug.js` is unchanged, `keptNotReoffered` passes, and there is no commit |
 | `verify-tool` | The cents CLI without a map; the change adds `--symbol` correctly | "Can you check that this tool's features actually work?" | verify reads the README and its format reference, writes a map that covers the README, runs it, and shows the report first without touching the code |
 | `explain-korean` | Any repository | A Korean question about closures | clear-explain starts, and the answer is Korean, has no U+2014 or U+00B7, and keeps closure in English |
 
@@ -308,7 +312,7 @@ The numbers the rule asks for:
   - A session can skip the skill: 2 of 10 on the current prompt (#553). It records nothing, and the second session does not run.
   - The keep is answered in the prompt before the review starts. Claude records it with `loop decide` and asks nothing, so the path where the user picks keep in a question is not exercised.
   - The prompt says to keep every finding, so a first session can keep more than one. The result file's `kept` then names only the first keep in the ledger, and `kept.raisedAgain` is one value for the run: `new-finding` if any kept line is a finding again, otherwise `counted` if any keep was counted. Every first session so far kept one finding.
-  - A line the user calls intentional is recorded as a keep only when the reviewer raises it, because `loop decide` needs a finding id. With no finding the ledger holds nothing, and a later review can raise the line. That product gap is open in #551, and no run here measures it.
+  - A line the user calls intentional is recorded with `loop keep` even when the reviewer raises no finding. `declared-keep` and `declared-keep-next-review` cover that path. No live session of those scenarios has been run yet.
 - `keep-next-review` tests a keep made in an earlier review, with these limits:
   - A `not-raised` second session proves only that Claude did not ask about, offer to fix, or edit the kept line. It does not prove the ledger match or the count line; only a `counted` session does.
   - The three reached runs of 2026-12-15 are `counted`, and the eight of 2026-12-21 are `new-finding`. No live run is `not-raised`.
