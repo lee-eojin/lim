@@ -4,6 +4,7 @@ All notable changes to review-loop. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- Changed: The README now has the settings, example requests, severity table, reviewer rubric, and benchmark details that were only in the root README. (#558)
 - Added: When you say a line is intentional, review-loop records it as keep even if the reviewer does not raise a finding, so a later review does not raise or offer to fix that line. (#551)
 - Fixed: A finding you kept is no longer asked about again when a later review names another kind for the same quoted line. A keep is matched by file and quoted line; a finding on that line with a higher severity is still asked about. A keep from an earlier version is matched the same way while the finding-kind history has its category. (#546)
 - Added: `loop status` lists under `olderSettings` each settings file that a linked worktree still reads from its own folder, an older layout, so you can see which files to keep before you delete that folder. The settings stay where they are. (#407)
