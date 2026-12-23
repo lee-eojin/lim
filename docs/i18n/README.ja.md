@@ -10,7 +10,7 @@
 [![ledger](https://img.shields.io/github/v/tag/lee-eojin/lim?filter=ledger--*&sort=semver&label=ledger)](../../plugins/ledger/CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-> このドキュメントは、2026-11-06時点の[英語版README](../../README.md)の翻訳です。両者の内容が異なる場合は、英語版READMEが正しい内容です。
+> このドキュメントは、2026-12-23時点の[英語版README](../../README.md)の翻訳です。両者の内容が異なる場合は、英語版READMEが正しい内容です。
 
 [English](../../README.md) | [한국어](README.ko.md) | 日本語 | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [Bahasa Indonesia](README.id.md)
 
@@ -139,7 +139,7 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 3. **修正。** Claudeは何を修正するかを先に伝え、その後でP1とP2を修正します。修正に設計上の選択が必要な場合(修正方法が複数ある、目に見える動作が変わる、機能を削除する、テストを変更する)は、先にユーザーが選びます。プロジェクトにtestスクリプトがある場合、Claudeは修正するP1とP2ごとに、失敗シナリオから回帰テストを書きます。review-loopは、そのテストが修正前のコードで失敗することを示します。
 4. **再レビュー。** 新しいレビュアーが、修正箇所とまだ解決していない指摘だけを確認します。最大3ラウンドです。
 5. **停止。** 停止のタイミングは、モデルではなくスクリプトが決めます。スクリプトは次のいずれかに当てはまると停止します：P1とP2が残っていない、ラウンドの上限に達した、2回修正しても残る指摘がある、解決済みの指摘が再び現れた、P1 + P2の数が減らなくなった、修正がテストやチェックを弱めた。
-6. **判断。** 残りは、ユーザーが1回だけ判断します。対象は、すべてのP3からP5と、まだ解決していないか、検証できなかったか、レビューしたdiffの外のファイルに関するP1とP2です。ユーザーは指摘ごとに、そのまま残す、今回だけ修正する、ルールにする、の3つから選びます。そのまま残した指摘は、引用した行が変わるまで、次回以降のレビューで再び確認されず、代わりにレポートで件数が示されます。このリポジトリの過去のレビューで、レビュアーが探す4種類のどれか(推測によるガードなど)が3回以上出ている場合、Claudeはそのことを伝え、当てはまる最も強い層でルールにするよう勧めます。順番は、型またはアーキテクチャの変更、lintルール、テストです。
+6. **判断。** 残りは、ユーザーが1回だけ判断します。対象は、すべてのP3からP5と、まだ解決していないか、検証できなかったか、レビューしたdiffの外のファイルに関するP1とP2です。ユーザーは指摘ごとに、そのまま残す、今回だけ修正する、ルールにする、の3つから選びます。そのまま残した指摘は、引用した行が変わるまで、次回以降のレビューで再び確認されず、代わりにレポートで件数が示されます。そのまま残した指摘は、レビュアーが付けた種類ではなく、ファイルと引用した行で識別します。そのため、同じ行への別の指摘も、重大度がより高くない限り、そのまま残したものとして数えます。ユーザーが意図的だと伝えた行は、レビュアーが指摘しなくても、そのまま残すものとして記録します。このリポジトリの過去のレビューで、レビュアーが探す4種類のどれか(推測によるガードなど)が3回以上出ている場合、Claudeはそのことを伝え、当てはまる最も強い層でルールにするよう勧めます。順番は、型またはアーキテクチャの変更、lintルール、テストです。
 7. **コミット。** ユーザーが「このリポジトリでは今後確認しない」を選んでいなければ、Claudeはコミット前に確認します。pushは一切行いません。コミットゲートを有効にすると、hookがこの動作をルールにします。レビューに合格するまで、Claudeのコミットはブロックされます。
 
 Claudeは何かを修正したと言うとき、それをどう確かめたかも伝えます。合格するようになったチェックはmeasured、新しいコードを読んで判断したものはinferredです。ユーザーが指摘に反論すると、Claudeは同意する前にその主張をもう一度確かめ、何を確かめたかを伝えます。
@@ -248,7 +248,7 @@ Sonnetが見逃した1件では、非同期の書き込みの前に空にされ�
 
 上の表が、レビュアーのデフォルトのモデルの根拠です。難しいセットでは、Opusは30件中30件を見つけ、誤ったP1またはP2はありませんでした。Sonnetは30件中29件を見つけ、誤ったP1またはP2はなく、コストはOpusの約37%でした。Haikuは30件中30件を見つけ、問題のない18回の実行で誤ったP1またはP2を3件出しました。そのためデフォルトはセッションのモデルのままです。変更を書いたモデルとは別のモデルでレビューしたい場合は、Sonnetが安い選択肢です。
 
-2026-11-05に、Opus、同じ`reviewer.md`、Claude Code 2.1.318で両方のセットを再実行しても、仕込んだバグはすべて見つかりました（36件中36件、30件中30件）。ただし各セットで問題のない変更1件にP2が付き、そのケースでは3回すべてで出ました。セットごとに問題のない実行18回中3回で、表の0/18とは異なります。詳細は[review-loop README](../../plugins/review-loop/README.md#measured-behavior)にあり、[#285](https://github.com/lee-eojin/lim/issues/285)でそれらの指摘が実いかを追跡しています。
+2026-11-05に、Opus、同じ`reviewer.md`、Claude Code 2.1.318で両方のセットを再実行しても、仕込んだバグはすべて見つかりました（36件中36件、30件中30件）。ただし各セットで問題のない変更1件にP2が付き、そのケースでは3回すべてで出ました。セットごとに問題のない実行18回中3回で、表の0/18とは異なります。詳細は[review-loop README](../../plugins/review-loop/README.md#measured-behavior)にあります。2件の指摘は[#285](https://github.com/lee-eojin/lim/issues/285)で確認しました。1件は実際の問題だったため、その変更を修正しました。もう1件は意図した丸め処理だったため、そのケースに明記しました。どちらのケースも、その後は再実行していません。
 
 [`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)には、Python、Rust、Goに仕込んだバグが6件と、問題のない変更が2件あります。1ケースあたり3回実行したところ、OpusとSonnetは18件中18件、Haikuは18件中16件を見つけ、どのモデルも問題のない6回の実行で誤ったP1またはP2を出しませんでした。詳細は[review-loop README](../../plugins/review-loop/README.md#measured-behavior)にあります。
 
@@ -344,7 +344,7 @@ claude plugin uninstall review-loop@lim
 claude plugin marketplace remove lim
 ```
 
-その後、review-loopを実行した各リポジトリで`.git/lim/review-loop/`と、`.git/info/exclude`の`.lim-review/`の行を削除します。サブモジュール、または`git init --separate-git-dir`で作ったリポジトリでは、`.git`はファイルなので、これらのパスはありません。リンクされたworktreeには、そのworktree専用のフォルダーもあります。どちらの場合も、フォルダーの場所の調べ方は[review-loop README](../../plugins/review-loop/README.md#data)にあります。excludeファイルのパスは`git rev-parse --git-path info/exclude`で表示できます。
+その後、review-loopを実行した各リポジトリで`.git/lim/review-loop/`と、`.git/info/exclude`の`.lim-review/`の行を削除します。サブモジュール、または`git init --separate-git-dir`で作ったリポジトリでは、`.git`はファイルなので、これらのパスはありません。リンクされたworktreeには、そのworktree専用のフォルダーもあります。どちらの場合も、フォルダーの場所の調べ方は[review-loop README](../../plugins/review-loop/README.md#data)にあります。excludeファイルのパスは`git rev-parse --git-path info/exclude`で表示できます。作業ツリーに`.lim-review/`フォルダーが残っている場合は、それも削除します。
 
 ## 自分のものにする
 

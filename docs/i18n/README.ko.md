@@ -10,7 +10,7 @@
 [![ledger](https://img.shields.io/github/v/tag/lee-eojin/lim?filter=ledger--*&sort=semver&label=ledger)](../../plugins/ledger/CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-> 이 문서는 2026-11-06 시점의 [영어 README](../../README.md)를 번역한 문서입니다. 두 문서의 내용이 다르면 영어 README가 맞습니다.
+> 이 문서는 2026-12-23 시점의 [영어 README](../../README.md)를 번역한 문서입니다. 두 문서의 내용이 다르면 영어 README가 맞습니다.
 
 [English](../../README.md) | 한국어 | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [Bahasa Indonesia](README.id.md)
 
@@ -139,7 +139,7 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 3. **수정.** Claude가 무엇을 수정할지 먼저 말하고, 그다음 P1과 P2를 수정합니다. 수정에 설계 선택이 필요하면(수정 방법이 둘 이상, 사용자에게 보이는 동작 변경, 기능 제거, 테스트 변경) 사용자가 먼저 선택합니다. 프로젝트에 test 스크립트가 있으면, Claude는 수정하는 P1과 P2마다 실패 시나리오로 회귀 테스트를 작성합니다. review-loop는 그 테스트가 수정 전 코드에서 실패한다는 것을 보여 줍니다.
 4. **재리뷰.** 새 리뷰어가 수정한 부분과 아직 해결되지 않은 지적 사항만 확인합니다. 최대 3라운드까지 진행합니다.
 5. **중단.** 멈출 시점은 모델이 아니라 스크립트가 정합니다. 스크립트는 다음 중 하나에 해당하면 멈춥니다: P1이나 P2가 남지 않음, 라운드 한도에 도달함, 두 번 수정해도 남는 지적 사항이 있음, 해결된 지적 사항이 다시 나타남, P1 + P2 개수가 더 줄지 않음, 수정이 테스트나 검사를 약하게 만듦.
-6. **결정.** 나머지는 사용자가 한 번만 결정합니다. 대상은 P3부터 P5까지 전부와, 아직 해결되지 않았거나, 검증하지 못했거나, 리뷰한 diff 밖의 파일에 대한 P1과 P2입니다. 사용자는 지적 사항마다 그대로 두기, 이번만 수정하기, 규칙으로 만들기 중 하나를 고릅니다. 그대로 두기를 고른 지적 사항은 인용한 줄이 바뀌기 전까지 다음 리뷰에서 다시 묻지 않고, 대신 보고서에 그 개수를 보여 줍니다. 이 저장소의 이전 리뷰에서 리뷰어가 찾는 네 종류 중 하나(추측성 가드 등)가 3번 이상 나왔다면, Claude가 그 사실을 알리고 규칙으로 만들라고 권합니다. 이때 맞는 것 중 가장 강한 층을 고릅니다. 순서는 타입이나 아키텍처 변경, lint 규칙, 테스트입니다.
+6. **결정.** 나머지는 사용자가 한 번만 결정합니다. 대상은 P3부터 P5까지 전부와, 아직 해결되지 않았거나, 검증하지 못했거나, 리뷰한 diff 밖의 파일에 대한 P1과 P2입니다. 사용자는 지적 사항마다 그대로 두기, 이번만 수정하기, 규칙으로 만들기 중 하나를 고릅니다. 그대로 두기를 고른 지적 사항은 인용한 줄이 바뀌기 전까지 다음 리뷰에서 다시 묻지 않고, 대신 보고서에 그 개수를 보여 줍니다. 그대로 두기로 한 지적 사항은 파일과 인용한 줄로 구별하며, 리뷰어가 붙인 종류는 보지 않습니다. 그래서 같은 줄에 나온 다른 지적 사항도 심각도가 더 높지 않으면 그대로 둔 것으로 셉니다. 사용자가 의도한 것이라고 말한 줄은 리뷰어가 지적하지 않아도 그대로 두기로 기록합니다. 이 저장소의 이전 리뷰에서 리뷰어가 찾는 네 종류 중 하나(추측성 가드 등)가 3번 이상 나왔다면, Claude가 그 사실을 알리고 규칙으로 만들라고 권합니다. 이때 맞는 것 중 가장 강한 층을 고릅니다. 순서는 타입이나 아키텍처 변경, lint 규칙, 테스트입니다.
 7. **커밋.** 사용자가 "이 저장소에서는 더 묻지 않기"를 선택하지 않았다면, Claude는 커밋 전에 묻습니다. push는 절대 하지 않습니다. 사용자가 커밋 게이트를 켜면, hook이 이 동작을 규칙으로 만듭니다. 리뷰를 통과하기 전까지 Claude의 커밋은 차단됩니다.
 
 Claude가 무언가를 고쳤다고 말할 때는 어떻게 아는지도 함께 말합니다. 이제 통과하는 검사는 measured이고, 새 코드를 읽고 내린 판단은 inferred입니다. 사용자가 지적 사항에 반박하면, Claude는 동의하기 전에 그 주장을 다시 확인하고 무엇을 확인했는지 알려 줍니다.
@@ -248,7 +248,7 @@ Sonnet이 놓친 하나는 비동기 쓰기 전에 비워지는 버퍼에 대해
 
 위 표가 리뷰어 기본 모델의 근거입니다. 어려운 세트에서 Opus는 30개 중 30개를 찾았고 잘못 낸 P1이나 P2가 없었습니다. Sonnet은 30개 중 29개를 찾았고 잘못 낸 P1이나 P2가 없었으며, 비용은 Opus의 약 37%였습니다. Haiku는 30개 중 30개를 찾았고 깨끗한 실행 18회 중 3회에서 P1이나 P2를 잘못 냈습니다. 그래서 기본값은 세션의 모델로 두고, 변경을 작성한 모델과 다른 모델로 리뷰하고 싶다면 Sonnet이 더 저렴한 선택입니다.
 
-2026-11-05에 Opus로, 같은 `reviewer.md`와 Claude Code 2.1.318로 두 세트를 다시 돌렸을 때도 심은 버그는 모두 찾았습니다(36개 중 36개, 30개 중 30개). 하지만 세트마다 깨끗한 변경 하나에서 P2를 냈고, 그 케이스는 3번 실행 모두에서 나왔습니다. 세트당 깨끗한 실행 18번 중 3번이며, 표의 0/18과 다릅니다. 자세한 내용은 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)에 있고, [#285](https://github.com/lee-eojin/lim/issues/285)에서 그 지적 사항이 실제인지 추적합니다.
+2026-11-05에 Opus로, 같은 `reviewer.md`와 Claude Code 2.1.318로 두 세트를 다시 돌렸을 때도 심은 버그는 모두 찾았습니다(36개 중 36개, 30개 중 30개). 하지만 세트마다 깨끗한 변경 하나에서 P2를 냈고, 그 케이스는 3번 실행 모두에서 나왔습니다. 세트당 깨끗한 실행 18번 중 3번이며, 표의 0/18과 다릅니다. 자세한 내용은 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)에 있습니다. 두 지적 사항은 [#285](https://github.com/lee-eojin/lim/issues/285)에서 확인했습니다. 하나는 실제 문제여서 그 변경을 고쳤고, 다른 하나는 의도한 반올림이어서 케이스에 그 의도를 적었습니다. 두 케이스 모두 그 뒤로 다시 실행하지 않았습니다.
 
 [`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)에는 Python, Rust, Go에 심은 버그 6개와 깨끗한 변경 2개가 있습니다. 케이스당 3회 실행했을 때 Opus와 Sonnet은 18개 중 18개, Haiku는 18개 중 16개를 찾았고, 어느 모델도 깨끗한 실행 6회에서 잘못 낸 P1이나 P2가 없었습니다. 자세한 내용은 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)에 있습니다.
 
@@ -344,7 +344,7 @@ claude plugin uninstall review-loop@lim
 claude plugin marketplace remove lim
 ```
 
-그다음 review-loop를 실행한 각 저장소에서 `.git/lim/review-loop/`와 `.git/info/exclude`의 `.lim-review/` 줄을 삭제합니다. submodule이나 `git init --separate-git-dir`로 만든 저장소에서는 `.git`이 파일이어서 이 경로들이 없습니다. 연결된 worktree에는 그 worktree만의 폴더도 있습니다. 두 경우 모두 폴더를 찾는 방법은 [review-loop README](../../plugins/review-loop/README.md#data)에 있습니다. `git rev-parse --git-path info/exclude`는 exclude 파일의 경로를 출력합니다.
+그다음 review-loop를 실행한 각 저장소에서 `.git/lim/review-loop/`와 `.git/info/exclude`의 `.lim-review/` 줄을 삭제합니다. submodule이나 `git init --separate-git-dir`로 만든 저장소에서는 `.git`이 파일이어서 이 경로들이 없습니다. 연결된 worktree에는 그 worktree만의 폴더도 있습니다. 두 경우 모두 폴더를 찾는 방법은 [review-loop README](../../plugins/review-loop/README.md#data)에 있습니다. `git rev-parse --git-path info/exclude`는 exclude 파일의 경로를 출력합니다. 작업 트리에 `.lim-review/` 폴더가 남아 있으면 그 폴더도 삭제합니다.
 
 ## 내 것으로 만들기
 
