@@ -4,6 +4,8 @@ The skill tells Claude to ask before every commit. That is an instruction, and a
 
 ## Turn it on
 
+Blocking a commit changes how you work, so you choose whether to enable the gate in each repository.
+
 At the end of your first review, Claude asks once whether to turn the gate on for the repository. Or ask for it in plain words. A request for a setting starts review-loop without starting a review:
 
 ```
@@ -46,6 +48,8 @@ That was right after page 2: the F-2 fix and its proven rule changed after the r
 A deny reason names the next step (`Run /review-loop:review-loop before committing, or ask to skip the review once.`), so Claude knows what to do instead of retrying.
 
 ## Delegate commits
+
+A local commit is easy to undo. A push publishes it to others, so the gate still asks before every push even if you delegate commits.
 
 Once you trust the loop in a repository, you can stop being asked:
 

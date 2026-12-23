@@ -117,7 +117,7 @@ $ echo '{"tool_name":"Bash","tool_input":{"command":"git save"},"cwd":"/tmp/shop
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"review-loop: git save is a shell alias that runs git commit, so the commit gate cannot check it. Confirm before Claude runs it."}}
 ```
 
-An alias set inline is not read. The same commit through `git -c alias.c2=commit c2` printed nothing:
+The following example used review-loop 0.10.0. The [current gate](../../plugins/review-loop/README.md#limits) asks for confirmation in this case. In the recorded run, the inline alias printed nothing.
 
 ```
 $ echo '{"tool_name":"Bash","tool_input":{"command":"git -c alias.c2=commit c2 -am wip"},"cwd":"/tmp/shop"}' | node "$HOOK"
