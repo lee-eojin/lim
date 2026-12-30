@@ -49,9 +49,11 @@ Dollar figures are Claude Code's list-price estimate (`total_cost_usd`), not a s
 
 Most of those tokens are cache reads: on Opus, an average of about 19,000 per run in the regular set and 27,000 in the harder set. Cost per run is the file's total cost divided by its runs.
 
-So a review of a small change on Opus is about 6,000 tokens for the skill plus about 22,000 to 32,000 per round, for one to three rounds. Not measured here: the tokens Claude spends fixing findings and writing regression tests, and any reviewer run on a large diff. Your checks run on your machine and cost no tokens, but they cost time: up to 5 minutes per check and 9 minutes in total, in every folder together, each time they run. In a change that touches several subfolder projects, each project's checks count toward the same 9 minutes, and at most 4 projects run per round ([page 6](06-other-languages.md)).
+For version 0.10.0, a review of a small change on Opus is about 6,000 tokens for the skill plus about 22,000 to 32,000 per round, for one to three rounds. Not measured here: the tokens Claude spends fixing findings and writing regression tests, and any reviewer run on a large diff. Your checks run on your machine and cost no tokens, but they cost time: up to 5 minutes per check and 9 minutes in total, in every folder together, each time they run. In a change that touches several subfolder projects, each project's checks count toward the same 9 minutes, and at most 4 projects run per round ([page 6](06-other-languages.md)).
 
 That is the reported estimate for a second reader that cannot see the first one's reasoning.
+
+The skill has grown since. On 2026-12-23 the same command estimated about 8,100 tokens per review for the skill on `main` (0.11.12 plus unreleased changes). The always-on and reviewer estimates were unchanged. Run it on your installed version for the current number.
 
 ## A cheaper reviewer
 
@@ -81,7 +83,7 @@ Stopped: no P1 or P2 left in this change
 Left for you: P3 0, P4 0, P5 0
 ```
 
-Which model to pick comes from the detection benchmark in the measured section of the [README](../../README.md), with 3 runs per case, on 2026-10-26 for the harder set:
+Which model to pick comes from the detection benchmark in [the plugin results](../../plugins/review-loop/README.md#measured-behavior), with 3 runs per case, on 2026-10-26 for the harder set:
 
 | Reviewer model | Harder set: bugs found as P1 or P2 | Harder set: false P1 or P2 on clean changes | Cost of the harder set (48 runs) |
 |---|---|---|---|

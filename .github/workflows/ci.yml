@@ -22,6 +22,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Rust toolchain
+        run: cargo --version && rustc --version
       - name: Loop model check
         run: node scripts/check-loop-model.mjs
       - name: Gate model check

@@ -1,0 +1,45 @@
+diff --git a/tally/tally.go b/tally/tally.go
+index 7b1ba1e..a0c4939 100644
+--- a/tally/tally.go
++++ b/tally/tally.go
+@@ -3,20 +3,22 @@ package tally
+ import "sync"
+ 
+ type Tally struct {
+-	mu      sync.Mutex
+-	total   int
+-	byRoute map[string]int
++	mu       sync.Mutex
++	total    int
++	byRoute  map[string]int
++	byStatus map[int]int
+ }
+ 
+ func New() *Tally {
+-	return &Tally{byRoute: make(map[string]int)}
++	return &Tally{byRoute: make(map[string]int), byStatus: make(map[int]int)}
+ }
+ 
+ func (t *Tally) Record(route string, status int) {
+ 	t.mu.Lock()
+-	defer t.mu.Unlock()
+ 	t.total++
+ 	t.byRoute[route]++
++	t.mu.Unlock()
++	t.byStatus[status]++
+ }
+ 
+ func (t *Tally) Route(route string) int {
+@@ -25,6 +27,12 @@ func (t *Tally) Route(route string) int {
+ 	return t.byRoute[route]
+ }
+ 
++func (t *Tally) Status(status int) int {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	return t.byStatus[status]
++}
++
+ func (t *Tally) Total() int {
+ 	t.mu.Lock()
+ 	defer t.mu.Unlock()

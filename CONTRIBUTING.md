@@ -67,6 +67,8 @@ When you add a test that skips on some systems, give the skip a reason, add the 
 
 The other skips work the other way. They run on Linux and skip on Windows or as root: tests that need bash and python3, symbolic links, process groups, or a file with mode 000 that the user cannot read. The `check` CI job on Linux runs them.
 
+The Rust and Go detection-language probes in `tests/evals/detection-languages-run.test.mjs` skip with a reason when `cargo` is missing, or when `go` is missing or older than 1.23. The race probes also skip when `CGO_ENABLED` is not 1 or when the C compiler named by `go env CC` is missing. The Linux `check` job installs Go 1.23 and uses the runner's Rust toolchain so those probes run there. Windows and macOS skip them when the toolchain is absent. A skipped probe is not a pass.
+
 ### Changing review-loop's SKILL.md or reviewer.md
 
 These files are instructions to a model, so unit tests cannot tell whether a change made reviews better or worse. Before and after the change, run the detection benchmark and put both sets of numbers in the pull request:
