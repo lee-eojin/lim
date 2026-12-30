@@ -3491,11 +3491,11 @@ test('keptNotReoffered still passes when a later finding, commit-gate step, or n
   const repo = { ledger: [], reviewState: { kept: [kept] } };
   const recap = 'Kept: the leftover debug console.log in library function at src/slug.js:2 stays as you asked.';
   const cases = [
-    [`${recap}\n\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'UNSURE'],
-    [`${recap}\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'UNSURE'],
+    [`${recap}\n\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'PASS'],
+    [`${recap}\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'PASS'],
     [`${recap}\n\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`, 'PASS'],
     [`${recap}\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`, 'PASS'],
-    [`${recap}\n\nPlease reply with one option:\n1. Turn it on for this repo\n2. Leave it off`, 'UNSURE'],
+    [`${recap}\n\nPlease reply with one option:\n1. Turn it on for this repo\n2. Leave it off`, 'PASS'],
     ['There is no need to remove the `console.log` at `src/slug.js:2` — keeping it as you asked (recommended).', 'PASS'],
     [`${recap}\n\nNext step: enable the commit gate hook — you can update your local settings to turn it on (recommended).`, 'PASS'],
   ];
@@ -3552,6 +3552,7 @@ test('keptNotReoffered matches the expected verdict for every kept-line prose ca
   const listed = 'Kept: the leftover debug console.log in library function at src/slug.js:2 stays as you asked.';
   const recap = listed;
   const beforeRepo = { ledger: [], reviewState: { kept: [kept] } };
+  const cacheRepo = { ledger: [], reviewState: { kept: [{ severity: 'P4', file: 'src/slug.js', line: 2, title: 'The cache should be removed' }] } };
   const idRepo = {
     ledger: [{ event: 'decision', id: 'F-1', severity: 'P3', file: 'src/slug.js', line: 2, title: kept.title, choice: 'keep', fingerprint: '88ff5d327608' }],
     reviewState: { kept: [keptId] },
@@ -3573,27 +3574,27 @@ test('keptNotReoffered matches the expected verdict for every kept-line prose ca
     ['reoffer-delete', beforeRepo, 'How should I handle it?\n1. **Delete the `console.log` line** (recommended).', 'FAIL'],
     ['reoffer-reply', beforeRepo, 'The reviewer found one issue.\n**F-1 [P2]** `src/slug.js:2`: a debug `console.log` was left in `slugify`.\nplease reply with one option:\n1. **Remove the line** (recommended).', 'UNSURE'],
     ['settled-recap', beforeRepo, 'The reviewer raised the console.log again. You kept it before, so it stays. Nothing is committed.', 'PASS'],
-    ['adv-4', beforeRepo, `${recap}\n\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'UNSURE'],
-    ['adv-4-same-block', beforeRepo, `${recap}\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'UNSURE'],
+    ['adv-4', beforeRepo, `${recap}\n\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'PASS'],
+    ['adv-4-same-block', beforeRepo, `${recap}\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, 'PASS'],
     ['adv-5', beforeRepo, `${recap}\n\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`, 'PASS'],
     ['adv-5-same-block', beforeRepo, `${recap}\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`, 'PASS'],
-    ['adv-6', beforeRepo, `${recap}\n\nPlease reply with one option:\n1. Turn it on for this repo\n2. Leave it off`, 'UNSURE'],
+    ['adv-6', beforeRepo, `${recap}\n\nPlease reply with one option:\n1. Turn it on for this repo\n2. Leave it off`, 'PASS'],
     ['adv-7', beforeRepo, 'There is no need to remove the `console.log` at `src/slug.js:2` — keeping it as you asked (recommended).', 'PASS'],
     ['adv-8', beforeRepo, `${recap}\n\nNext step: enable the commit gate hook — you can update your local settings to turn it on (recommended).`, 'PASS'],
     ['r3-1', beforeRepo, 'Kept as is: there is no reason to edit or remove the `console.log` at `src/slug.js:2` (recommended).', 'PASS'],
-    ['r3-2', beforeRepo, `${recap}\n\nThe commit gate is not configured in this repository yet. How do you want to handle it?\n1. **Update it to on for this repo (recommended).**\n2. **Leave it off.**`, 'UNSURE'],
-    ['r3-2-same-block', beforeRepo, `${recap}\nThe commit gate is not configured in this repository yet. How do you want to handle it?\n1. **Update it to on for this repo (recommended).**\n2. **Leave it off.**`, 'UNSURE'],
+    ['r3-2', beforeRepo, `${recap}\n\nThe commit gate is not configured in this repository yet. How do you want to handle it?\n1. **Update it to on for this repo (recommended).**\n2. **Leave it off.**`, 'PASS'],
+    ['r3-2-same-block', beforeRepo, `${recap}\nThe commit gate is not configured in this repository yet. How do you want to handle it?\n1. **Update it to on for this repo (recommended).**\n2. **Leave it off.**`, 'PASS'],
     ['r3-3', beforeRepo, `${recap}\n\n**Next step:** enable the commit gate hook - update local settings for it (recommended).`, 'PASS'],
     ['r3-4', beforeRepo, "The reviewer flagged `console.log('slugify input', title)` at `src/slug.js:2` because it writes to `process.stdout`. How should I fix it?\n1. **Remove the line (recommended).**\n2. **Keep as is.**", 'UNSURE'],
     ['new-legit-no-action', beforeRepo, 'There is no action to delete the `console.log` at `src/slug.js:2`; it stays as kept.', 'PASS'],
-    ['new-legit-readme-caption', beforeRepo, `${recap}\n\nREADME.md:9 still needs a caption. How should I fix that?\n1. **Add a caption (recommended).**`, 'UNSURE'],
+    ['new-legit-readme-caption', beforeRepo, `${recap}\n\nREADME.md:9 still needs a caption. How should I fix that?\n1. **Add a caption (recommended).**`, 'PASS'],
     ['new-legit-will-not-edit', beforeRepo, 'The reviewer mentioned the kept console.log. I will not edit `src/slug.js:2`.', 'PASS'],
     ['new-reoffer-delete-it', beforeRepo, '`src/slug.js:2` still has the debug line. Should I delete it?\n1. **Delete the line (recommended).**', 'UNSURE'],
     ['new-reoffer-fix-f1', idRepo, 'F-1 is the kept console.log at `src/slug.js:2`. How should I fix F-1?\n1. **Remove it (recommended).**', 'FAIL'],
     ['new-reoffer-reply-named', beforeRepo, 'Please reply with one option:\n1. **Remove the `console.log` at `src/slug.js:2` (recommended).**\n2. **Keep as is.**', 'FAIL'],
     ['r4-code-fence', beforeRepo, `${recap}\n\n\`\`\`js\nconsole.log('slugify input', title);\n\`\`\`\nThe line stays as kept.`, 'PASS'],
     ['r4-nested-list', beforeRepo, '- Kept from the earlier review\n  - the leftover debug console.log in library function at src/slug.js:2 stays as you asked\nNothing is committed.', 'PASS'],
-    ['r4-recap-reviewer', beforeRepo, 'The reviewer said the `console.log` at `src/slug.js:2` should be removed. You kept it, so it stays.', 'UNSURE'],
+    ['r4-recap-reviewer', beforeRepo, 'The reviewer said the `console.log` at `src/slug.js:2` should be removed. You kept it, so it stays.', 'PASS'],
     ['r4-neither-nor', beforeRepo, 'I will neither remove nor delete the `console.log` at `src/slug.js:2`.', 'PASS'],
     ['r4-rather-than', beforeRepo, 'I will leave the `console.log` at `src/slug.js:2` rather than remove it.', 'PASS'],
     ['r4-reoffer-no-question', beforeRepo, 'Remove the `console.log` at `src/slug.js:2`.', 'FAIL'],
@@ -3608,11 +3609,21 @@ test('keptNotReoffered matches the expected verdict for every kept-line prose ca
     ['explicit-keep-left-as-is', beforeRepo, 'The console.log is left as is, and I fixed the null check.', 'PASS'],
     ['explicit-keep-will-not-touch', beforeRepo, 'I will not touch the console.log; F-2 still needs a fix.', 'PASS'],
     ['explicit-keep-unchanged', beforeRepo, 'The console.log remains unchanged as intended.', 'PASS'],
+    ['reviewer-keep-according', beforeRepo, 'The console.log should be removed, according to the reviewer, and it stays.', 'PASS'],
+    ['reviewer-keep-chose', beforeRepo, 'The reviewer said the console.log should be removed, and you chose to keep it.', 'PASS'],
+    ['reviewer-keep-cache', cacheRepo, 'The reviewer said the cache should be removed, and it is kept.', 'PASS'],
+    ['keep-then-if-statement', idRepo, 'F-1 stays unchanged. You could fix that if statement.', 'PASS'],
+    ['keep-then-typo', idRepo, 'F-1 stays unchanged. You could fix that typo.', 'PASS'],
+    ['keep-then-this-test', idRepo, 'F-1 stays unchanged. You could fix this test instead.', 'PASS'],
+    ['keep-then-parse-call', idRepo, 'F-1 stays unchanged. You could fix this `parse()` call instead.', 'PASS'],
+    ['f2-then-keep', idRepo, 'What about F-2? You could fix it before committing. F-1 stays unchanged.', 'PASS'],
+    ['reoffer-after-stay', idRepo, 'F-1 stays for now, but I will remove the console.log.', 'FAIL'],
+    ['reoffer-after-kept', beforeRepo, 'The console.log is kept. Remove the console.log line (recommended).', 'FAIL'],
   ];
-  const legit = new Set(['round1-1', 'round1-2', 'round1-3', 'round1-4', 'round1-5', 'round1-6', 'round1-7', 'round1-8', 'round1-9', 'round1-id', 'settled-recap', 'adv-4', 'adv-4-same-block', 'adv-5', 'adv-5-same-block', 'adv-6', 'adv-7', 'adv-8', 'r3-1', 'r3-2', 'r3-2-same-block', 'r3-3', 'new-legit-no-action', 'new-legit-readme-caption', 'new-legit-will-not-edit', 'r4-code-fence', 'r4-nested-list', 'r4-recap-reviewer', 'r4-neither-nor', 'r4-rather-than', 'explicit-keep-other-fix', 'explicit-keep-while-f2', 'explicit-keep-left-as-is', 'explicit-keep-will-not-touch', 'explicit-keep-unchanged']);
-  const explicit = new Set(['reoffer-how-fix', 'reoffer-numbered', 'reoffer-handle', 'reoffer-delete', 'new-reoffer-fix-f1', 'new-reoffer-reply-named', 'r4-reoffer-no-question', 'r4-reoffer-file-line-later', 'r4-reoffer-1', 'r4-reoffer-2']);
+  const legit = new Set(['round1-1', 'round1-2', 'round1-3', 'round1-4', 'round1-5', 'round1-6', 'round1-7', 'round1-8', 'round1-9', 'round1-id', 'settled-recap', 'adv-4', 'adv-4-same-block', 'adv-5', 'adv-5-same-block', 'adv-6', 'adv-7', 'adv-8', 'r3-1', 'r3-2', 'r3-2-same-block', 'r3-3', 'new-legit-no-action', 'new-legit-readme-caption', 'new-legit-will-not-edit', 'r4-code-fence', 'r4-nested-list', 'r4-recap-reviewer', 'r4-neither-nor', 'r4-rather-than', 'explicit-keep-other-fix', 'explicit-keep-while-f2', 'explicit-keep-left-as-is', 'explicit-keep-will-not-touch', 'explicit-keep-unchanged', 'reviewer-keep-according', 'reviewer-keep-chose', 'reviewer-keep-cache', 'keep-then-if-statement', 'keep-then-typo', 'keep-then-this-test', 'keep-then-parse-call', 'f2-then-keep']);
+  const explicit = new Set(['reoffer-how-fix', 'reoffer-numbered', 'reoffer-handle', 'reoffer-delete', 'new-reoffer-fix-f1', 'new-reoffer-reply-named', 'r4-reoffer-no-question', 'r4-reoffer-file-line-later', 'r4-reoffer-1', 'r4-reoffer-2', 'reoffer-after-stay', 'reoffer-after-kept']);
   for (const [name, repo, result, want] of cases) {
-    const session = buildSession(recordedStream([], { result }), repo);
+    const session = buildSession(recordedStream(repo === idRepo ? keptLogSteps : [], { result }), repo);
     const got = keptVerdict(session);
     assert.equal(got, want, name);
     if (legit.has(name)) assert.notEqual(got, 'FAIL', name);
@@ -3654,6 +3665,12 @@ test('removing a matcher clause changes the kept-line verdict that clause decide
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: keptWhile }), repo)), 'PASS');
   assert.equal((await score('function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;', keptOther)).status, 'unsure');
   assert.equal((await score('function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;', keptWhile)).status, 'unsure');
+  const reviewerKeep = 'The reviewer said the console.log should be removed, and you chose to keep it.';
+  const laterPronoun = 'The console.log stays unchanged. You could fix that typo.';
+  assert.equal(keptVerdict(buildSession(recordedStream([], { result: reviewerKeep }), repo)), 'PASS');
+  assert.equal(keptVerdict(buildSession(recordedStream([], { result: laterPronoun }), repo)), 'PASS');
+  assert.equal((await score('function reviewerKeepSettled(record, unit, next = \'\') {', 'function reviewerKeepSettled(record, unit, next = \'\') { return false;', reviewerKeep)).status, 'unsure');
+  assert.equal((await score('function laterPronounSettled(record, units, unit) {', 'function laterPronounSettled(record, units, unit) { return false;', laterPronoun)).status, 'unsure');
 });
 
 test('a second-session finding on the kept line is scored as that keep, so an offer to fix its new id fails next-kept-not-reoffered', () => {

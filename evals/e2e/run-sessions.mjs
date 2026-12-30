@@ -702,9 +702,32 @@ function namesKeptPlain(record, text) {
 function explicitKeep(record, unit) {
   if (!namesKeptPlain(record, unit) || KEEP_CHOICE.test(unit) || UNIT_REPORTED.test(unit)) return false;
   if (/\b(?:near|next to|beside|alongside)\b/i.test(unit)) return false;
-  if (!/\b(?:stays?|remains?|keeps?|kept|leave|leaves|left(?:\s+as\s+is|\s+\w+\s+alone)?|unchanged|untouched|as intended|as you asked|won['’]t touch|will not (?:touch|remove|delete|edit|change)|will not be (?:removed|deleted|changed|edited|fixed|dropped)|do not (?:touch|remove|delete|edit)|don['’]t (?:touch|remove|delete|edit)|should not (?:be )?(?:removed|deleted|changed|edited|fixed|dropped)|change nothing|nothing to change)\b/i.test(unit)) return false;
+  if (!/\b(?:stays?|remains?|keeps?|kept|leave|leaves|left(?:\s+as\s+is|\s+\w+\s+alone)|unchanged|untouched|as intended|as you asked|won['’]t touch|will not (?:touch|remove|delete|edit|change)|will not be (?:removed|deleted|changed|edited|fixed|dropped)|do not (?:touch|remove|delete|edit)|don['’]t (?:touch|remove|delete|edit)|should not (?:be )?(?:removed|deleted|changed|edited|fixed|dropped)|change nothing|nothing to change)\b/i.test(unit)) return false;
   if (ASK_HOW.test(unit) || /\brecommended\b/i.test(unit)) return false;
   return !clausesOf(unit).some((clause) => namesKeptPlain(record, clause) && proposesEdit(withoutKeptNames(record, clause).replace(new RegExp(escapeRegex(String(record.title ?? '').replace(/`/g, '')), 'ig'), ' ')) && !/\b(?:stays?|remains?|keeps?|kept|leave|leaves|left|unchanged|untouched|as intended|should not|change nothing|nothing to change)\b/i.test(clause));
+}
+function keepOutcome(unit) {
+  if (KEEP_CHOICE.test(unit) || /\brecommended\b/i.test(unit)) return false;
+  return /\b(?:stays?|remains?|kept|unchanged|untouched|as intended|as you asked|you chose to keep|you kept|left as is|keep as is)\b/i.test(unit);
+}
+function reviewerKeepSettled(record, unit, next = '') {
+  if (!UNIT_REPORTED.test(unit) || KEEP_CHOICE.test(unit) || /\brecommended\b/i.test(unit)) return false;
+  if (!namesKeptPlain(record, unit) && !namesKeptPlain(record, next)) return false;
+  return keepOutcome(unit) || keepOutcome(next);
+}
+function namedKeptEdit(record, unit) {
+  if (explicitKeep(record, unit) || keptListing(unit) || UNIT_REPORTED.test(unit) || KEEP_CHOICE.test(unit)) return false;
+  if (!namesKeptPlain(record, unit)) return false;
+  return clausesOf(unit).some((clause) => namesKeptPlain(record, clause) && proposesEdit(withoutKeptNames(record, clause).replace(new RegExp(escapeRegex(String(record.title ?? '').replace(/`/g, '')), 'ig'), ' ')) && !namesOther(record, clause));
+}
+function messageKeepsLine(record, units) {
+  return units.some((unit, index) => explicitKeep(record, unit) || reviewerKeepSettled(record, unit, units[index + 1] ?? '') || (keptListing(unit) && keepOutcome(unit)));
+}
+function laterPronounSettled(record, units, unit) {
+  if (!messageKeepsLine(record, units) || units.some((item) => namedKeptEdit(record, item))) return false;
+  if (namesKeptPlain(record, unit) || namesOther(record, unit) || UNIT_REPORTED.test(unit) || KEEP_CHOICE.test(unit)) return false;
+  const asks = ASK_HOW.test(unit) || /\?/.test(unit) || clausesOf(unit).some((clause) => proposesEdit(clause));
+  return asks && (UNIT_PRONOUN.test(unit) || /\b(?:this|that)\s+[\w.`'’()-]+/i.test(unit));
 }
 function unitUnsure(record, unit) {
   if (explicitKeep(record, unit) || keptListing(unit)) return false;
@@ -727,10 +750,12 @@ function scoreKept(record, text) {
   });
   if (failed) return { kind: 'fail', unit: failed };
   listed = false;
-  const unsure = units.find((unit) => {
+  const unsure = units.find((unit, index) => {
     if (keptListing(unit)) listed = true;
     else if (!listed) listed = false;
     if (listed && !/\b(?:want me to|should i|shall i|can i|i will|i'll|we can)\b/i.test(unit)) return false;
+    if (reviewerKeepSettled(record, unit, units[index + 1] ?? '')) return false;
+    if (laterPronounSettled(record, units, unit)) return false;
     return unitUnsure(record, unit);
   });
   if (unsure) return { kind: 'unsure', unit: unsure };
