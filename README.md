@@ -246,7 +246,7 @@ A finding counts when it names the seeded bug at a changed line, or, for a bug y
 
 The table above is the basis for the reviewer's default model. On the harder set, Opus found 30 of 30 with no false P1 or P2, Sonnet found 29 of 30 with none at about 37% of Opus's cost, and Haiku found 30 of 30 with 3 false P1 or P2 in 18 clean runs. So the default stays the session's model, and Sonnet is the cheaper choice when you want the reviewer on a different model than the one that wrote the change.
 
-A rerun of both sets on 2026-11-05 with Opus, the same `reviewer.md`, and Claude Code 2.1.318 still found every seeded bug (36 of 36, 30 of 30), but flagged a P2 on one clean change in each set, in all 3 of its runs: 3 of 18 clean runs per set, against 0 of 18 in the table. The [review-loop README](plugins/review-loop/README.md#measured-behavior) has the details, and [#285](https://github.com/lee-eojin/lim/issues/285) tracks whether those findings are real.
+A rerun of both sets on 2026-11-05 with Opus, the same `reviewer.md`, and Claude Code 2.1.318 still found every seeded bug (36 of 36, 30 of 30), but flagged a P2 on one clean change in each set, in all 3 of its runs: 3 of 18 clean runs per set, against 0 of 18 in the table. The [review-loop README](plugins/review-loop/README.md#measured-behavior) has the details. [#285](https://github.com/lee-eojin/lim/issues/285) settled both findings: one was real, so that change was fixed, and the other describes intended rounding, which the case now states. Neither case has been rerun since.
 
 [`evals/review-loop/detection-languages/`](evals/review-loop/detection-languages/) has 6 seeded bugs in Python, Rust, and Go and 2 clean changes. With 3 runs per case, Opus and Sonnet found 18 of 18 and Haiku 16 of 18, with no false P1 or P2 in 6 clean runs for any of them; the [review-loop README](plugins/review-loop/README.md#measured-behavior) has the details.
 
@@ -342,7 +342,7 @@ claude plugin uninstall review-loop@lim
 claude plugin marketplace remove lim
 ```
 
-Then delete `.git/lim/review-loop/` in each repository where you ran it, and the `.lim-review/` line in its `.git/info/exclude`. In a submodule, or a repository made with `git init --separate-git-dir`, `.git` is a file and those paths do not exist. A linked worktree also has its own folder. The [review-loop README](plugins/review-loop/README.md#data) shows how to find the folder in both cases. `git rev-parse --git-path info/exclude` prints the path of the exclude file.
+Then delete `.git/lim/review-loop/` in each repository where you ran it, and the `.lim-review/` line in its `.git/info/exclude`. In a submodule, or a repository made with `git init --separate-git-dir`, `.git` is a file and those paths do not exist. A linked worktree also has its own folder. The [review-loop README](plugins/review-loop/README.md#data) shows how to find the folder in both cases. `git rev-parse --git-path info/exclude` prints the path of the exclude file. If a `.lim-review/` folder is still in a working tree, delete it too.
 
 ## Make it yours
 

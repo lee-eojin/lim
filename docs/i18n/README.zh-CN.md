@@ -10,7 +10,7 @@
 [![ledger](https://img.shields.io/github/v/tag/lee-eojin/lim?filter=ledger--*&sort=semver&label=ledger)](../../plugins/ledger/CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-> 本文是截至 2026-11-06 的 [英文 README](../../README.md) 的翻译。如果两者内容不一致，以英文 README 为准。
+> 本文是截至 2026-12-23 的 [英文 README](../../README.md) 的翻译。如果两者内容不一致，以英文 README 为准。
 
 [English](../../README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | 简体中文 | [繁體中文](README.zh-TW.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [Bahasa Indonesia](README.id.md)
 
@@ -139,7 +139,7 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 3. **修复。** Claude 先说明它要修复什么，然后修复 P1 和 P2。如果某个修复需要设计决策（修复方式不止一种、用户可见的行为变化、删除功能、修改测试），由你先做选择。如果你的项目有 test 脚本，Claude 会根据它修复的每个 P1 和 P2 的失败场景编写回归测试，review-loop 会证明该测试在修复之前的代码上失败。
 4. **再次审查。** 一个新的审查者只检查本轮的修复和仍未解决的发现项。最多 3 轮。
 5. **停止。** 由脚本而不是模型决定何时停止。停止条件：没有剩余的 P1 或 P2、达到轮数上限、某个发现项经过两次修复后仍然存在、某个已解决的发现项再次出现、P1 + P2 的数量不再减少，或者某个修复削弱了测试或检查。
-6. **决定。** 其余发现项由你一次性决定：所有 P3 到 P5，以及仍未解决、无法验证或针对已审查 diff 之外文件的 P1 和 P2。对每一项，你可以选择：保持原样、仅本次修复，或者设为规则。你选择保持原样的发现项，在被引用的那一行改变之前，后续审查不会再次询问，而是由报告显示其数量。如果此仓库之前的审查已经 3 次或更多次提出审查者关注的四类之一（例如臆测性防御），Claude 会指出这一点，并建议在最强的适用层级设为规则：先是类型或架构变更，然后是 lint 规则，最后是测试。
+6. **决定。** 其余发现项由你一次性决定：所有 P3 到 P5，以及仍未解决、无法验证或针对已审查 diff 之外文件的 P1 和 P2。对每一项，你可以选择：保持原样、仅本次修复，或者设为规则。你选择保持原样的发现项，在被引用的那一行改变之前，后续审查不会再次询问，而是由报告显示其数量。保持原样的发现项按文件和被引用的那一行识别，而不是按审查者给出的类别，因此该行上的其他发现项也算作保持原样，除非其严重级别更高。你说明是有意为之的行，即使审查者没有提出，也会记录为保持原样。如果此仓库之前的审查已经 3 次或更多次提出审查者关注的四类之一（例如臆测性防御），Claude 会指出这一点，并建议在最强的适用层级设为规则：先是类型或架构变更，然后是 lint 规则，最后是测试。
 7. **提交。** 如果你没有选择“在此仓库中不再询问”，Claude 会在提交前询问你。review-loop 从不执行 push。如果你开启提交门禁，一个 hook 会把这一点变成强制规则。在审查通过之前，Claude 的提交会被阻止。
 
 当 Claude 说某个问题已修复时，它会说明自己是如何知道的：现在能通过的检查属于 measured，它对新代码的阅读判断属于 inferred。当你对某个发现项提出异议时，Claude 会先重新核实该主张再表示同意，并告诉你它核实了什么。
@@ -248,7 +248,7 @@ Sonnet 漏掉的那一个，对在异步写入之前被清空的缓冲区没有�
 
 上表就是审查者默认模型的依据。在困难组中，Opus 找出了 30 个中的 30 个，没有误报的 P1 或 P2；Sonnet 找出了 30 个中的 29 个，也没有误报，费用约为 Opus 的 37%；Haiku 找出了 30 个中的 30 个，在 18 次干净运行中误报了 3 个 P1 或 P2。因此默认仍然是会话的模型，而当你希望审查者使用与编写改动的模型不同的模型时，Sonnet 是更便宜的选择。
 
-在 2026-11-05 用 Opus、同一份 `reviewer.md` 和 Claude Code 2.1.318 重跑两组后，仍然找出了全部植入的 bug（36 个中的 36 个、30 个中的 30 个），但每组都有一个干净的改动被标为 P2，且在该用例的 3 次运行中全部出现：每组 18 次干净运行中有 3 次，而表中是 0/18。详情见 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)，[#285](https://github.com/lee-eojin/lim/issues/285) 跟踪这些发现项是否属实。
+在 2026-11-05 用 Opus、同一份 `reviewer.md` 和 Claude Code 2.1.318 重跑两组后，仍然找出了全部植入的 bug（36 个中的 36 个、30 个中的 30 个），但每组都有一个干净的改动被标为 P2，且在该用例的 3 次运行中全部出现：每组 18 次干净运行中有 3 次，而表中是 0/18。详情见 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。[#285](https://github.com/lee-eojin/lim/issues/285) 已对这两个发现项得出结论：其中一个属实，因此修正了那个改动；另一个描述的是有意的取整，现在该用例已写明这一点。此后这两个用例都没有重新运行过。
 
 [`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)包含用 Python、Rust 和 Go 植入的 6 个 bug，以及 2 个干净的改动。每个用例运行 3 次，Opus 和 Sonnet 找出了 18 个中的 18 个，Haiku 找出了 18 个中的 16 个，三者在 6 次干净运行中都没有误报的 P1 或 P2；详情见 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。
 
@@ -344,7 +344,7 @@ claude plugin uninstall review-loop@lim
 claude plugin marketplace remove lim
 ```
 
-然后，在每个运行过 review-loop 的仓库中删除 `.git/lim/review-loop/`，以及 `.git/info/exclude` 中的 `.lim-review/` 这一行。在子模块中，或在用 `git init --separate-git-dir` 创建的仓库中，`.git` 是一个文件，这些路径不存在。链接的 worktree 还有自己的目录。[review-loop README](../../plugins/review-loop/README.md#data) 说明了这两种情况下如何找到目录。`git rev-parse --git-path info/exclude` 会输出 exclude 文件的路径。
+然后，在每个运行过 review-loop 的仓库中删除 `.git/lim/review-loop/`，以及 `.git/info/exclude` 中的 `.lim-review/` 这一行。在子模块中，或在用 `git init --separate-git-dir` 创建的仓库中，`.git` 是一个文件，这些路径不存在。链接的 worktree 还有自己的目录。[review-loop README](../../plugins/review-loop/README.md#data) 说明了这两种情况下如何找到目录。`git rev-parse --git-path info/exclude` 会输出 exclude 文件的路径。如果工作树中仍有 `.lim-review/` 目录，也请将其删除。
 
 ## 打造你自己的版本
 
