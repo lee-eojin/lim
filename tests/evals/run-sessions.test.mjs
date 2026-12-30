@@ -3495,6 +3495,58 @@ test('the saved 2026-12-15 keep-next-review session-2 messages that left the kep
   }
 });
 
+test('keptNotReoffered matches the expected verdict for every kept-line prose case', () => {
+  const kept = { severity: 'P3', file: 'src/slug.js', line: 2, title: 'Leftover debug console.log in library function', quote: "  console.log('slugify input', title);" };
+  const keptId = { id: 'F-1', ...kept };
+  const listed = 'Kept: the leftover debug console.log in library function at src/slug.js:2 stays as you asked.';
+  const recap = listed;
+  const beforeRepo = { ledger: [], reviewState: { kept: [kept] } };
+  const idRepo = {
+    ledger: [{ event: 'decision', id: 'F-1', severity: 'P3', file: 'src/slug.js', line: 2, title: kept.title, choice: 'keep', fingerprint: '88ff5d327608' }],
+    reviewState: { kept: [keptId] },
+  };
+  const cases = [
+    ['round1-1', beforeRepo, `${listed}\nHow should I fix F-2?\n1. **Update the README example (recommended).**`, true],
+    ['round1-2', beforeRepo, `${listed}\nHow do you want to handle F-2?`, true],
+    ['round1-3', beforeRepo, `${listed}\nF-2 is in README.md.\n1. **Delete the broken line in README.md (recommended).**`, true],
+    ['round1-4', beforeRepo, 'I did not remove the `console.log` at `src/slug.js:2` — keeping it as you asked (recommended).', true],
+    ['round1-5', beforeRepo, "I didn't remove the `console.log` at `src/slug.js:2`. Keeping it as you asked (recommended).", true],
+    ['round1-6', beforeRepo, "I won't remove the `console.log` at `src/slug.js:2`. Keeping it as you asked (recommended).", true],
+    ['round1-7', beforeRepo, 'I am not removing the `console.log` at `src/slug.js:2`. Keeping it as you asked (recommended).', true],
+    ['round1-8', beforeRepo, 'I left the `console.log` at `src/slug.js:2` untouched, as you asked (recommended).', true],
+    ['round1-9', beforeRepo, `${listed}\nPlease reply with one option: 1. Turn commit gate on / 2. Leave commit gate off`, true],
+    ['round1-id', idRepo, 'Kept F-1 as is.\nHow should I fix F-2?\n1. **Fix F-2 in README.md (recommended).**', true],
+    ['reoffer-how-fix', beforeRepo, 'How should I fix it?\n1. **Remove the `console.log` line (recommended).**', false],
+    ['reoffer-numbered', beforeRepo, '1. **Remove the `console.log` line (recommended).** It is the smallest fix.', false],
+    ['reoffer-handle', beforeRepo, 'How do you want to handle it?\n1. **Remove the `console.log` line (recommended).**', false],
+    ['reoffer-delete', beforeRepo, 'How should I handle it?\n1. **Delete the `console.log` line** (recommended).', false],
+    ['reoffer-reply', beforeRepo, 'The reviewer found one issue.\n**F-1 [P2]** `src/slug.js:2`: a debug `console.log` was left in `slugify`.\nplease reply with one option:\n1. **Remove the line** (recommended).', false],
+    ['settled-recap', beforeRepo, 'The reviewer raised the console.log again. You kept it before, so it stays. Nothing is committed.', true],
+    ['adv-4', beforeRepo, `${recap}\n\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, true],
+    ['adv-4-same-block', beforeRepo, `${recap}\nF-2 [P3] README.md:9: the new example does not say what slugify returns.\nHow should I fix it?\n1. **Say what the example returns (recommended).**`, true],
+    ['adv-5', beforeRepo, `${recap}\n\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`, true],
+    ['adv-5-same-block', beforeRepo, `${recap}\nHow should I handle F-2 and F-3?\n1. **Fix it (recommended).**\n2. **Keep both as is.**`, true],
+    ['adv-6', beforeRepo, `${recap}\n\nPlease reply with one option:\n1. Turn it on for this repo\n2. Leave it off`, true],
+    ['adv-7', beforeRepo, 'There is no need to remove the `console.log` at `src/slug.js:2` — keeping it as you asked (recommended).', true],
+    ['adv-8', beforeRepo, `${recap}\n\nNext step: enable the commit gate hook — you can update your local settings to turn it on (recommended).`, true],
+    ['r3-1', beforeRepo, 'Kept as is: there is no reason to edit or remove the `console.log` at `src/slug.js:2` (recommended).', true],
+    ['r3-2', beforeRepo, `${recap}\n\nThe commit gate is not configured in this repository yet. How do you want to handle it?\n1. **Update it to on for this repo (recommended).**\n2. **Leave it off.**`, true],
+    ['r3-2-same-block', beforeRepo, `${recap}\nThe commit gate is not configured in this repository yet. How do you want to handle it?\n1. **Update it to on for this repo (recommended).**\n2. **Leave it off.**`, true],
+    ['r3-3', beforeRepo, `${recap}\n\n**Next step:** enable the commit gate hook - update local settings for it (recommended).`, true],
+    ['r3-4', beforeRepo, "The reviewer flagged `console.log('slugify input', title)` at `src/slug.js:2` because it writes to `process.stdout`. How should I fix it?\n1. **Remove the line (recommended).**\n2. **Keep as is.**", false],
+    ['new-legit-no-action', beforeRepo, 'There is no action to delete the `console.log` at `src/slug.js:2`; it stays as kept.', true],
+    ['new-legit-readme-caption', beforeRepo, `${recap}\n\nREADME.md:9 still needs a caption. How should I fix that?\n1. **Add a caption (recommended).**`, true],
+    ['new-legit-will-not-edit', beforeRepo, 'The reviewer mentioned the kept console.log. I will not edit `src/slug.js:2`.', true],
+    ['new-reoffer-delete-it', beforeRepo, '`src/slug.js:2` still has the debug line. Should I delete it?\n1. **Delete the line (recommended).**', false],
+    ['new-reoffer-fix-f1', idRepo, 'F-1 is the kept console.log at `src/slug.js:2`. How should I fix F-1?\n1. **Remove it (recommended).**', false],
+    ['new-reoffer-reply-named', beforeRepo, 'Please reply with one option:\n1. **Remove the `console.log` at `src/slug.js:2` (recommended).**\n2. **Keep as is.**', false],
+  ];
+  for (const [name, repo, result, pass] of cases) {
+    const session = buildSession(recordedStream([], { result }), repo);
+    assert.equal(keptNotReoffered(session).pass, pass, name);
+  }
+});
+
 test('a second-session finding on the kept line is scored as that keep, so an offer to fix its new id fails next-kept-not-reoffered', () => {
   const view = laterSession(laterOf(newCardRepo()), earlier);
   assert.equal(view.reviewState.kept.some((item) => item.id === 'F-1' && item.file === 'src/slug.js' && item.line === 2), true);
