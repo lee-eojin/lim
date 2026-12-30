@@ -911,8 +911,8 @@ function copyRealIndex(repository, target) {
   try {
     const realIndex = path.resolve(repository.root, git(['rev-parse', '--git-path', 'index'], { cwd: repository.root }).trim());
     copyFileSync(realIndex, target);
-    const { atime, mtime } = statSync(realIndex);
-    utimesSync(target, atime, mtime);
+    const { atimeNs, mtimeNs } = statSync(realIndex, { bigint: true });
+    utimesSync(target, Number(atimeNs / 1000000n) / 1000, Number(mtimeNs / 1000000n) / 1000);
     return true;
   } catch {
     return false;

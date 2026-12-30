@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -141,6 +141,25 @@ test('CLI gate --off drops skip-once and ignores the commit', () => {
   loop(root, ['gate', '--on']);
   assert.equal(loop(root, ['status']).gate.skipOnce, false);
   assert.equal(verdict(root, 'git commit -am x').decision, 'deny');
+});
+
+test('CLI denies a plain commit when a reviewed file is edited in the same second as an index timestamp of X.999999', () => {
+  const root = createRepository();
+  loop(root, ['gate', '--on']);
+  const stamp = 1_700_000_000.999999;
+  writeFiles(root, { 'src/a.js': 'export const a = 2;\n', 'src/b.js': 'export const b = 2;\n' });
+  git(root, 'add', '-A');
+  utimesSync(path.join(root, 'src/a.js'), stamp, stamp);
+  utimesSync(path.join(root, 'src/b.js'), stamp, stamp);
+  git(root, 'add', '-A');
+  utimesSync(path.join(root, '.git', 'index'), stamp, stamp);
+  writeFiles(root, { 'src/a.js': 'export const a = 3;\n' });
+  utimesSync(path.join(root, 'src/a.js'), stamp, stamp);
+  utimesSync(path.join(root, '.git', 'index'), stamp, stamp);
+  review(root);
+  const result = verdict(root, 'git commit -m x');
+  assert.equal(result.decision, 'deny');
+  assert.match(result.reason, /staged content/);
 });
 
 test('CLI asks when a reviewed file is edited again before a plain commit', () => {

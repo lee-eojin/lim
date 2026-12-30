@@ -4,6 +4,7 @@ All notable changes to review-loop. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- Fixed: The commit gate keeps the git index timestamp from rounding up to the next second, so a same-second edit is not missed and a plain commit is denied when the staged content is short of the review. (#562)
 - Internal: The commit gate's skip-once, HEAD, tree, and staging checks are model-checked with TLA+, separately from the loop model. The model tracks file versions and replays TLC traces against the real gate. (#562)
 - Changed: The README now has the settings, example requests, severity table, reviewer rubric, and benchmark details that were only in the root README. (#558)
 - Added: When you say a line is intentional, review-loop records it as keep even if the reviewer does not raise a finding, so a later review does not raise or offer to fix that line. (#551)
