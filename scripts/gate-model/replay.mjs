@@ -1,7 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const repositoryRoot = realpathSync.native(fileURLToPath(new URL('../..', import.meta.url)));
+export const repositoryLoop = realpathSync.native(path.join(repositoryRoot, 'plugins', 'review-loop', 'skills', 'review-loop', 'scripts', 'loop.mjs'));
 
 const CHECKS = {
   checkPlain: 'git commit -m x',
@@ -44,11 +47,16 @@ export function createRepository(root) {
   return { versions: { a: 0, b: 0 }, lastCmd: 'init' };
 }
 
-export async function loadGate(loopPath) {
-  return import(pathToFileURL(loopPath).href);
+export async function loadGate(loopPath = repositoryLoop) {
+  if (typeof loopPath !== 'string' || !path.isAbsolute(loopPath)) {
+    throw new Error('loop.mjs path must be absolute');
+  }
+  const resolved = realpathSync.native(loopPath);
+  return import(pathToFileURL(resolved).href);
 }
 
-export async function replayTrace(root, steps, { loopScript, gateDecision }) {
+export async function replayTrace(root, steps, { loopScript }) {
+  const { gateDecision } = await loadGate(loopScript);
   const session = createRepository(root);
   const observed = [];
   for (const step of steps) {

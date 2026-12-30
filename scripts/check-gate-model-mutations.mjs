@@ -3,15 +3,15 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { compareTrace, replayTrace } from './gate-model/replay.mjs';
+import { fileURLToPath } from 'node:url';
+import { compareTrace, replayTrace, repositoryLoop } from './gate-model/replay.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = realpathSync.native(fileURLToPath(new URL('..', import.meta.url)));
 const spec = readFileSync(path.join(root, 'scripts', 'gate-model', 'CommitGate.tla'), 'utf8');
 const cfg = readFileSync(path.join(root, 'scripts', 'gate-model', 'CommitGate.cfg'), 'utf8');
 const traces = JSON.parse(readFileSync(path.join(root, 'scripts', 'gate-model', 'traces.json'), 'utf8'));
 const checker = path.join(root, 'scripts', 'check-gate-model.mjs');
-const loopPath = path.join(root, 'plugins', 'review-loop', 'skills', 'review-loop', 'scripts', 'loop.mjs');
+const loopPath = repositoryLoop;
 const loopSource = readFileSync(loopPath, 'utf8');
 
 export const MUTATIONS = [
@@ -178,12 +178,26 @@ function runChecker(folder, invariant) {
   });
 }
 
+function tempFolder(prefix) {
+  const folder = realpathSync.native(mkdtempSync(path.join(realpathSync.native(tmpdir()), prefix)));
+  if (folder === root || folder.startsWith(`${root}${path.sep}`)) {
+    rmSync(folder, { recursive: true, force: true });
+    throw new Error(`${folder} is inside the repository`);
+  }
+  return folder;
+}
+
+function assertRepositoryLoopUnchanged() {
+  if (readFileSync(loopPath, 'utf8') !== loopSource) throw new Error('repository loop.mjs changed');
+}
+
 async function replayAgainst(loopFile) {
-  const { gateDecision } = await import(`${pathToFileURL(loopFile).href}?t=${Date.now()}`);
+  const mutated = realpathSync.native(loopFile);
+  if (mutated === loopPath) throw new Error('mutation replay must not use the repository loop.mjs');
   for (const trace of traces.traces) {
-    const folder = mkdtempSync(path.join(tmpdir(), 'gate-loop-mutation-'));
+    const folder = tempFolder('gate-loop-mutation-');
     try {
-      const observed = await replayTrace(folder, trace.steps, { loopScript: loopFile, gateDecision });
+      const observed = await replayTrace(folder, trace.steps, { loopScript: mutated });
       const mismatch = compareTrace(trace.checks, observed);
       if (mismatch) return { trace: trace.name, mismatch };
     } catch (error) {
@@ -203,7 +217,7 @@ async function main() {
   }
   let status = 0;
   for (const mutation of MUTATIONS) {
-    const folder = mkdtempSync(path.join(tmpdir(), 'gate-mutation-'));
+    const folder = tempFolder('gate-mutation-');
     try {
       writeFileSync(path.join(folder, 'CommitGate.tla'), applyMutation(mutation));
       writeFileSync(path.join(folder, 'CommitGate.cfg'), cfg);
@@ -222,11 +236,13 @@ async function main() {
     }
   }
   for (const mutation of LOOP_MUTATIONS) {
-    const folder = mkdtempSync(path.join(tmpdir(), 'gate-loop-src-'));
+    const folder = tempFolder('gate-loop-src-');
     try {
       const mutated = path.join(folder, 'loop.mjs');
       writeFileSync(mutated, applyLoopMutation(mutation));
+      assertRepositoryLoopUnchanged();
       const caught = await replayAgainst(mutated);
+      assertRepositoryLoopUnchanged();
       console.log(`${caught ? 'CAUGHT' : 'MISSED'} ${mutation.name} -> loop.mjs`);
       if (!caught) status = 1;
       else console.log(`  ${caught.trace}: ${caught.mismatch}`);
@@ -234,6 +250,7 @@ async function main() {
       rmSync(folder, { recursive: true, force: true });
     }
   }
+  assertRepositoryLoopUnchanged();
   process.exit(status);
 }
 
