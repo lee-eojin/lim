@@ -10,7 +10,7 @@
 [![ledger](https://img.shields.io/github/v/tag/lee-eojin/lim?filter=ledger--*&sort=semver&label=ledger)](../../plugins/ledger/CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](../../LICENSE)
 
-> 本文是截至 2026-11-06 的 [英文 README](../../README.md) 的翻譯。如果兩者內容不一致，以英文 README 為準。
+> 本文是截至 2026-12-23 的 [英文 README](../../README.md) 的翻譯。如果兩者內容不一致，以英文 README 為準。
 
 [English](../../README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | 繁體中文 | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [Bahasa Indonesia](README.id.md)
 
@@ -139,7 +139,7 @@ PR description:         /review-loop:review-loop write a pull request descriptio
 3. **修正。** Claude 先說明它要修正什麼，然後修正 P1 和 P2。如果某個修正需要設計決策（修正方式不只一種、使用者看得到的行為變化、移除功能、修改測試），由你先做選擇。如果你的專案有 test 腳本，Claude 會根據它修正的每個 P1 和 P2 的失敗情境撰寫回歸測試，review-loop 會證明該測試在修正之前的程式碼上失敗。
 4. **再次審查。** 一個新的審查者只檢查本輪的修正和仍未解決的發現項目。最多 3 輪。
 5. **停止。** 由腳本而不是模型決定何時停止。停止條件：沒有剩餘的 P1 或 P2、達到輪數上限、某個發現項目經過兩次修正後仍然存在、某個已解決的發現項目再次出現、P1 + P2 的數量不再減少，或者某個修正削弱了測試或檢查。
-6. **決定。** 其餘發現項目由你一次決定：所有 P3 到 P5，以及仍未解決、無法驗證或針對已審查 diff 之外檔案的 P1 和 P2。對每一個項目，你可以選擇：維持原樣、僅本次修正，或者設為規則。你選擇維持原樣的發現項目，在被引用的那一行改變之前，後續審查不會再次詢問，而是由報告顯示其數量。如果此儲存庫之前的審查已經 3 次或更多次提出審查者關注的四類之一（例如臆測性防禦），Claude 會指出這一點，並建議在最強的適用層級設為規則：先是型別或架構變更，然後是 lint 規則，最後是測試。
+6. **決定。** 其餘發現項目由你一次決定：所有 P3 到 P5，以及仍未解決、無法驗證或針對已審查 diff 之外檔案的 P1 和 P2。對每一個項目，你可以選擇：維持原樣、僅本次修正，或者設為規則。你選擇維持原樣的發現項目，在被引用的那一行改變之前，後續審查不會再次詢問，而是由報告顯示其數量。維持原樣的發現項目依檔案和被引用的那一行識別，而不是依審查者給出的類別，因此該行上的其他發現項目也算作維持原樣，除非其嚴重等級更高。你說明是刻意為之的行，即使審查者沒有提出，也會記錄為維持原樣。如果此儲存庫之前的審查已經 3 次或更多次提出審查者關注的四類之一（例如臆測性防禦），Claude 會指出這一點，並建議在最強的適用層級設為規則：先是型別或架構變更，然後是 lint 規則，最後是測試。
 7. **提交。** 如果你沒有選擇「在此儲存庫中不再詢問」，Claude 會在提交前詢問你。review-loop 從不執行 push。如果你啟用提交關卡，一個 hook 會把這一點變成強制規則。在審查通過之前，Claude 的提交會被阻擋。
 
 當 Claude 說某個問題已修正時，它會說明自己是怎麼知道的：現在能通過的檢查屬於 measured，它閱讀新程式碼後的判斷屬於 inferred。當你對某個發現項目提出異議時，Claude 會先重新查證該主張再表示同意，並告訴你它查證了什麼。
@@ -248,7 +248,7 @@ Sonnet 漏掉的那一個，對在非同步寫入之前被清空的緩衝區沒�
 
 上表就是審查者預設模型的依據。在困難組中，Opus 找出了 30 個中的 30 個，沒有誤報的 P1 或 P2；Sonnet 找出了 30 個中的 29 個，也沒有誤報，費用約為 Opus 的 37%；Haiku 找出了 30 個中的 30 個，在 18 次乾淨執行中誤報了 3 個 P1 或 P2。因此預設仍然是工作階段的模型，而當你希望審查者使用與撰寫變更的模型不同的模型時，Sonnet 是更便宜的選擇。
 
-在 2026-11-05 用 Opus、同一份 `reviewer.md` 和 Claude Code 2.1.318 重跑兩組後，仍然找出了全部植入的 bug（36 個中的 36 個、30 個中的 30 個），但每組都有一個乾淨的變更被標為 P2，且在該案例的 3 次執行中全部出現：每組 18 次乾淨執行中有 3 次，而表中是 0/18。詳情見 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)，[#285](https://github.com/lee-eojin/lim/issues/285) 追蹤這些發現項目是否屬實。
+在 2026-11-05 用 Opus、同一份 `reviewer.md` 和 Claude Code 2.1.318 重跑兩組後，仍然找出了全部植入的 bug（36 個中的 36 個、30 個中的 30 個），但每組都有一個乾淨的變更被標為 P2，且在該案例的 3 次執行中全部出現：每組 18 次乾淨執行中有 3 次，而表中是 0/18。詳情見 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。[#285](https://github.com/lee-eojin/lim/issues/285) 已對這兩個發現項目得出結論：其中一個屬實，因此修正了那個變更；另一個描述的是刻意的捨入，現在該案例已寫明這一點。此後這兩個案例都沒有重新執行過。
 
 [`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)包含用 Python、Rust 和 Go 植入的 6 個 bug，以及 2 個乾淨的變更。每個案例執行 3 次，Opus 和 Sonnet 找出了 18 個中的 18 個，Haiku 找出了 18 個中的 16 個，三者在 6 次乾淨執行中都沒有誤報的 P1 或 P2；詳情見 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。
 
@@ -344,7 +344,7 @@ claude plugin uninstall review-loop@lim
 claude plugin marketplace remove lim
 ```
 
-接著，在每個執行過 review-loop 的儲存庫中刪除 `.git/lim/review-loop/`，以及 `.git/info/exclude` 中的 `.lim-review/` 這一行。在子模組中，或在用 `git init --separate-git-dir` 建立的儲存庫中，`.git` 是一個檔案，這些路徑不存在。連結的 worktree 也有自己的資料夾。[review-loop README](../../plugins/review-loop/README.md#data) 說明了這兩種情況下如何找到資料夾。`git rev-parse --git-path info/exclude` 會輸出 exclude 檔案的路徑。
+接著，在每個執行過 review-loop 的儲存庫中刪除 `.git/lim/review-loop/`，以及 `.git/info/exclude` 中的 `.lim-review/` 這一行。在子模組中，或在用 `git init --separate-git-dir` 建立的儲存庫中，`.git` 是一個檔案，這些路徑不存在。連結的 worktree 也有自己的資料夾。[review-loop README](../../plugins/review-loop/README.md#data) 說明了這兩種情況下如何找到資料夾。`git rev-parse --git-path info/exclude` 會輸出 exclude 檔案的路徑。如果工作樹中仍有 `.lim-review/` 資料夾，也請將其刪除。
 
 ## 打造你自己的版本
 
