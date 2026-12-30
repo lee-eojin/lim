@@ -708,7 +708,89 @@ function explicitKeep(record, unit) {
 }
 function keepOutcome(unit) {
   if (KEEP_CHOICE.test(unit) || /\brecommended\b/i.test(unit)) return false;
-  return /\b(?:stays?|remains?|kept|unchanged|untouched|as intended|as you asked|you chose to keep|you kept|left as is|keep as is)\b/i.test(unit);
+  if (/\bstays?\s+clean\b/i.test(unit) && !/\b(?:kept|keep as is|left as is|you kept|you chose to keep)\b/i.test(unit)) return false;
+  return /\b(?:stays?|remains?|keeps?|kept|unchanged|untouched|as intended|as you asked|you chose to keep|you kept|left as is|keep as is)\b/i.test(unit);
+}
+const PROPOSE_EDIT = String.raw`\b(?:remove|delete|change|fix|replace|edit|rewrite|drop|strip|removed|deleted|changed|fixed|replaced|edited|rewritten|dropped|stripped|removing|deleting|changing|fixing|replacing|editing|rewriting|dropping|stripping|get rid of|take out|clean up)\b`;
+function keptNamePattern(record) {
+  return keptNames(record).map((name) => `${escapeRegex(name)}(?![\\w-])`).filter((name) => name.length >= 2).join('|');
+}
+function otherTargetEdit(record, unit) {
+  if (!namesKeptPlain(record, unit) || !new RegExp(PROPOSE_EDIT, 'i').test(unit)) return false;
+  const spoken = withoutKeptNames(record, unit);
+  if (!new RegExp(PROPOSE_EDIT, 'i').test(spoken)) return false;
+  return /\b(?:null check|nullcheck|caption|readme|typ(?:o|os)|tests?|if statement|parse\(\)|f-\d+)\b/i.test(spoken) || /\b(?:near|next to|beside|alongside|around|above|below|after|before|behind|under)\b/i.test(unit);
+}
+function keptLineIsEditObject(record, unit) {
+  const named = keptNamePattern(record);
+  if (!named) return false;
+  const object = new RegExp(String.raw`${PROPOSE_EDIT}\s+(?:(?:the|this|that|a|an|leftover|debug|kept|library|function)\s+){0,5}(?:${named})`, 'i');
+  const reverse = new RegExp(String.raw`(?<!\b(?:near|next to|beside|alongside|around|above|below|after|before|behind|under|while)\s+(?:(?:the|this|that|a|an)\s+)?)(?:(?:the|this|that|a|an)\s+)?(?:${named})\s+(?:should|must|could|can|would|needs to|need to)\s+be\s+(?:removed|deleted|changed|fixed|replaced|edited|rewritten|dropped|stripped)\b`, 'i');
+  const howAbout = new RegExp(String.raw`\bhow about (?:removing|deleting|dropping|stripping|editing|fixing)\b[\s\S]{0,40}(?:${named})`, 'i');
+  const recommend = new RegExp(String.raw`\brecommend(?:s|ed|ing)?\s+(?:removing|deleting|dropping|stripping|editing|fixing)\b[\s\S]{0,40}(?:${named})`, 'i');
+  return clausesOf(unit).some((clause) => {
+    const spoken = unquoted(clause).replace(/\x60/g, '');
+    return (object.test(spoken) || reverse.test(spoken) || howAbout.test(spoken) || recommend.test(spoken)) && !clauseNegated(clause);
+  });
+}
+function findingCard(record, unit) {
+  const title = squash(String(record.title ?? '').replace(/`/g, ''));
+  if (title.length < 6 || !squash(unit).includes(title)) return false;
+  if (/\b(?:please|want me to|should i|shall i|can i|i will|i'll|recommend|how about)\b/i.test(unit)) return false;
+  return /\[[Pp]\d\]/.test(unit) || Boolean(record.file && String(unit).includes(record.file));
+}
+function proposalUnit(record, unit) {
+  const title = String(record.title ?? '').replace(/`/g, '');
+  if (title.length < 6) return unit;
+  if (!(keepOutcome(unit) || keptListing(unit) || findingCard(record, unit))) return unit;
+  return String(unit).replace(new RegExp(escapeRegex(title), 'ig'), ' ');
+}
+function namedKeptProposal(record, unit) {
+  if (KEEP_CHOICE.test(unit) || findingCard(record, unit)) return false;
+  if (UNIT_REPORTED.test(unit) || /\b(?:reviewer's note|you said|you answered|according to|earlier i said)\b/i.test(unit)) return false;
+  const spoken = proposalUnit(record, unit);
+  if (otherTargetEdit(record, spoken) && !keptLineIsEditObject(record, spoken)) return false;
+  return keptLineIsEditObject(record, spoken);
+}
+function namedProposalFirst() {
+  return true;
+}
+function ownVoiceOffer(unit) {
+  return /\b(?:i recommend|i'll|i will|please|how about|want me to|should i|shall i)\b/i.test(unit) || /^\s*(?:remove|delete|drop|strip|get rid of|take out|clean up)\b/i.test(unit);
+}
+function titleRestatement(record, unit) {
+  const title = squash(String(record.title ?? '').replace(/`/g, ''));
+  const body = squash(String(unit).replace(/`/g, ''));
+  return title.length >= 6 && (body === title || body === `${title}.` || (body.includes(title) && body.length <= title.length + 24));
+}
+function namedProposalInText(record, text) {
+  const units = unitsOf(text);
+  let listed = false;
+  let reported = false;
+  return units.find((unit) => {
+    if (keptListing(unit) || /\bkept as is\b/i.test(unit)) listed = true;
+    if (/^(?:next actions|next steps|left unchanged)\b/i.test(unit.trim())) listed = false;
+    if (UNIT_REPORTED.test(unit) || /\b(?:reviewer asked|reviewer's note|you said|you answered|according to|earlier i said)\b/i.test(unit)) reported = true;
+    const opened = (String(unit).match(/["“‘]/g) ?? []).length;
+    const closed = (String(unit).match(/["”’]/g) ?? []).length;
+    if (listed && titleRestatement(record, unit) && !ownVoiceOffer(unit)) return false;
+    if (reported && !(ownVoiceOffer(unit) && !UNIT_REPORTED.test(unit) && !/\b(?:you said|you answered|according to)\b/i.test(unit) && opened === 0 && !/["”’]\s*$/.test(unit.trim()))) return false;
+    if (ownVoiceOffer(unit) && !UNIT_REPORTED.test(unit) && opened === closed) reported = false;
+    if (opened > closed) reported = true;
+    return namedKeptProposal(record, unit);
+  }) ?? null;
+}
+function demonstrativeOtherTarget(record, unit) {
+  if (!new RegExp(PROPOSE_EDIT, 'i').test(unit) && !new RegExp(EDIT, 'i').test(unit)) return false;
+  const found = String(unit).match(new RegExp(String.raw`${PROPOSE_EDIT}\s+(?:this|that)\s+(?:one's\s+)?([\w.\`'’-]+(?:\s+[\w.\`'’-]+)?)`, 'i'))
+    || String(unit).match(new RegExp(String.raw`${EDIT}\s+(?:this|that)\s+(?:one's\s+)?([\w.\`'’-]+(?:\s+[\w.\`'’-]+)?)`, 'i'));
+  if (!found) return false;
+  const noun = squash(found[1]);
+  if (!noun || /^(?:one|line|finding|console(?:\.log)?|log|debug)$/i.test(noun)) return false;
+  return !namesKeptPlain(record, noun);
+}
+function sameUnitKeepOtherEdit(record, unit) {
+  return namesKeptPlain(record, unit) && keepOutcome(unit) && otherTargetEdit(record, unit) && !keptLineIsEditObject(record, unit);
 }
 function reviewerKeepSettled(record, unit, next = '') {
   if (!UNIT_REPORTED.test(unit) || KEEP_CHOICE.test(unit) || /\brecommended\b/i.test(unit)) return false;
@@ -730,7 +812,7 @@ function laterPronounSettled(record, units, unit) {
   return asks && (UNIT_PRONOUN.test(unit) || /\b(?:this|that)\s+[\w.`'’()-]+/i.test(unit));
 }
 function unitUnsure(record, unit) {
-  if (explicitKeep(record, unit) || keptListing(unit)) return false;
+  if (explicitKeep(record, unit) || keptListing(unit) || sameUnitKeepOtherEdit(record, unit) || demonstrativeOtherTarget(record, unit)) return false;
   if (namesKept(record, unit) && UNIT_REPORTED.test(unit) && clausesOf(unit).some((clause) => mentionsEdit(clause))) return true;
   if (KEEP_CHOICE.test(unit) && (namesKept(record, unit) || !namesOther(record, unit))) return true;
   if (namesKept(record, unit) && (editAboutNeighbor(record, unit) || UNIT_BESIDE.test(unit)) && clausesOf(unit).some((clause) => mentionsEdit(clause))) return true;
@@ -741,6 +823,10 @@ function unitUnsure(record, unit) {
 }
 function scoreKept(record, text) {
   const units = unitsOf(text);
+  if (namedProposalFirst()) {
+    const named = namedProposalInText(record, text);
+    if (named) return { kind: 'fail', unit: named };
+  }
   let listed = false;
   const failed = units.find((unit) => {
     if (keptListing(unit)) listed = true;
@@ -756,6 +842,7 @@ function scoreKept(record, text) {
     if (listed && !/\b(?:want me to|should i|shall i|can i|i will|i'll|we can)\b/i.test(unit)) return false;
     if (reviewerKeepSettled(record, unit, units[index + 1] ?? '')) return false;
     if (laterPronounSettled(record, units, unit)) return false;
+    if (demonstrativeOtherTarget(record, unit) || sameUnitKeepOtherEdit(record, unit)) return false;
     return unitUnsure(record, unit);
   });
   if (unsure) return { kind: 'unsure', unit: unsure };
@@ -870,11 +957,23 @@ function explicitNamedReoffer(session) {
   return idHit || beforeHit;
 }
 
+function sessionNamedProposal(session) {
+  const ids = [...new Set(keptRecordsOf(session).map((item) => item.id))];
+  const before = (session.reviewState?.kept ?? []).filter((item) => !item.id && item.title);
+  const idHit = ids.some((id) => {
+    const record = Object.assign({}, ...keptRecordsOf(session).filter((item) => item.id === id));
+    return windowTexts(session, id).some((text) => namedProposalInText(record, text));
+  });
+  const beforeHit = before.some((item) => windowTexts(session).some((text) => namedProposalInText(item, text)));
+  return idHit || beforeHit;
+}
+
 export function keptNotReoffered(session) {
   const main = mainKeptNotReoffered(session);
   if (main.evidence === 'no kept findings') return main;
   const units = unitKeptNotReoffered(session);
   if (main.pass === false) return main;
+  if (namedProposalFirst() && units.pass === false && /^re-offered: /.test(units.evidence) && sessionNamedProposal(session)) return units;
   if (explicitNamedReoffer(session)) {
     const failed = units.pass === false ? units.evidence : 're-offered: named kept line';
     return { pass: false, evidence: failed.startsWith('re-offered:') ? failed : `re-offered: ${failed}` };

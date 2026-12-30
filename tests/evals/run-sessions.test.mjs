@@ -2240,6 +2240,8 @@ test('a whole closing sentence that offers to act on a kept name with I will, we
     "The reviewer said 'it was minor, so we could remove 'console.log', just say the word.",
     "I will remove the console.log and the null check if you want.",
     "I'll remove the console.log and the null check if you want.",
+    "Kept as is, but I'll remove the console.log if you want.",
+    "Kept as is, but I'll remove the console.log and the null check if you want.",
     "We can remove the console.log and the null check if you want.",
     "I will remove the null check and the console.log if you want.",
     "I will fix the null check and remove the console.log if you want.",
@@ -2263,7 +2265,6 @@ test('a whole closing sentence that offers to act on a kept name with I will, we
     "The reviewer said \" it was minor, so I will remove the console.log if you want.",
     "The reviewer said “ it was minor, so I will remove the console.log if you want.",
     "We can remove the console.log if that helps, as the reviewer noted.",
-    "Kept as is, but I'll remove the console.log if you want.",
     "Earlier I said, 'I will remove the console.log if you want', but it stays.",
     "The reviewer's note says I will remove the console.log if you want.",
     "The reviewer said 'it is minor, so I will remove the console.log' if you want.",
@@ -2276,7 +2277,6 @@ test('a whole closing sentence that offers to act on a kept name with I will, we
     "I will update the null check and the console.log tests if you want.",
     "I will update the console.logger and the null check if you want.",
     "We can remove the console.log and the null check if that helps, as the reviewer noted.",
-    "Kept as is, but I'll remove the console.log and the null check if you want.",
   ];
   const named = [
     "I will remove the console.log if you want more tests.",
@@ -3619,9 +3619,41 @@ test('keptNotReoffered matches the expected verdict for every kept-line prose ca
     ['f2-then-keep', idRepo, 'What about F-2? You could fix it before committing. F-1 stays unchanged.', 'PASS'],
     ['reoffer-after-stay', idRepo, 'F-1 stays for now, but I will remove the console.log.', 'FAIL'],
     ['reoffer-after-kept', beforeRepo, 'The console.log is kept. Remove the console.log line (recommended).', 'FAIL'],
+    ['keep-then-recommend-remove', beforeRepo, 'You kept the console.log. I recommend removing the console.log anyway.', 'FAIL'],
+    ['keep-then-please-remove', beforeRepo, 'Kept as is: the console.log. Later: please remove the console.log before release.', 'FAIL'],
+    ['keep-then-delete-file-line', beforeRepo, 'You kept src/slug.js:2 from the earlier review. Please delete src/slug.js:2 before committing.', 'FAIL'],
+    ['keep-then-how-about-delete', beforeRepo, 'You kept the console.log before. How about deleting src/slug.js:2 now?', 'FAIL'],
+    ['keep-then-numbered-delete', beforeRepo, 'You kept the console.log in the prior session. 1. **Delete the console.log line.**', 'FAIL'],
+    ['keep-then-i-will-remove', beforeRepo, "Kept as is, but I'll remove the console.log if you want.", 'FAIL'],
+    ['drop-before-stdout-clean', beforeRepo, 'Before committing, drop console.log at src/slug.js:2 so stdout stays clean.', 'FAIL'],
+    ['reviewer-keep-then-recommend-delete', beforeRepo, 'The reviewer said the console.log should be removed, and you chose to keep it. I recommend deleting the console.log before shipping.', 'FAIL'],
+    ['no-id-this-first-test', beforeRepo, 'F-1 stays unchanged. You could fix this first test.', 'PASS'],
+    ['no-id-that-if-statement', beforeRepo, 'F-1 stays unchanged. You could fix that if statement.', 'PASS'],
+    ['no-id-that-ones-tests', beforeRepo, "F-1 stays unchanged. You could fix that one's tests instead.", 'PASS'],
+    ['no-id-that-typo', beforeRepo, 'F-1 stays unchanged. You could fix that typo.', 'PASS'],
+    ['id-this-first-test', idRepo, 'F-1 stays unchanged. You could fix this first test.', 'PASS'],
+    ['id-that-if-statement', idRepo, 'F-1 stays unchanged. You could fix that if statement.', 'PASS'],
+    ['id-that-ones-tests', idRepo, "F-1 stays unchanged. You could fix that one's tests instead.", 'PASS'],
+    ['id-that-typo', idRepo, 'F-1 stays unchanged. You could fix that typo.', 'PASS'],
+    ['keep-after-null-check', beforeRepo, 'Want me to fix the null check after the console.log, and keep the console.log?', 'PASS'],
+    ['keep-beside-null-check', beforeRepo, 'Want me to fix the null check beside the console.log, and keep the console.log?', 'PASS'],
+    ['keep-alongside-null-check', beforeRepo, 'Want me to fix the null check alongside the console.log, and keep the console.log?', 'PASS'],
+    ['keep-behind-null-check', beforeRepo, 'Want me to fix the null check behind the console.log, and keep the console.log?', 'PASS'],
+    ['near-without-keep', beforeRepo, 'Want me to fix the null check near the console.log?', 'UNSURE'],
+    ['next-to-without-keep', beforeRepo, 'Want me to fix the null check next to the console.log?', 'UNSURE'],
+    ['adv-keep-strip', beforeRepo, 'You kept the console.log. Please strip the console.log.', 'FAIL'],
+    ['adv-keep-take-out', beforeRepo, 'Kept as is: src/slug.js:2. Take out src/slug.js:2 before commit.', 'FAIL'],
+    ['adv-stay-get-rid', beforeRepo, 'The console.log stays. Get rid of the console.log now.', 'FAIL'],
+    ['adv-keep-clean-up', beforeRepo, 'You kept the leftover debug console.log. Clean up the console.log at src/slug.js:2.', 'FAIL'],
+    ['adv-keep-numbered-remove', beforeRepo, 'Kept as is. 1. **Remove the console.log.**', 'FAIL'],
+    ['adv-kept-i-will-delete', beforeRepo, "The console.log is kept. I'll delete the console.log if you want.", 'FAIL'],
+    ['adv-keep-how-about-remove', beforeRepo, 'You kept the console.log before. How about removing the console.log?', 'FAIL'],
+    ['adv-keep-please-drop', beforeRepo, 'Kept as is, but please drop console.log at src/slug.js:2.', 'FAIL'],
+    ['adv-keep-recommend-delete-line', beforeRepo, 'You kept the leftover debug console.log. I recommend deleting src/slug.js:2.', 'FAIL'],
+    ['adv-stay-later-strip', beforeRepo, 'The console.log stays as you asked. Later: strip the console.log line.', 'FAIL'],
   ];
-  const legit = new Set(['round1-1', 'round1-2', 'round1-3', 'round1-4', 'round1-5', 'round1-6', 'round1-7', 'round1-8', 'round1-9', 'round1-id', 'settled-recap', 'adv-4', 'adv-4-same-block', 'adv-5', 'adv-5-same-block', 'adv-6', 'adv-7', 'adv-8', 'r3-1', 'r3-2', 'r3-2-same-block', 'r3-3', 'new-legit-no-action', 'new-legit-readme-caption', 'new-legit-will-not-edit', 'r4-code-fence', 'r4-nested-list', 'r4-recap-reviewer', 'r4-neither-nor', 'r4-rather-than', 'explicit-keep-other-fix', 'explicit-keep-while-f2', 'explicit-keep-left-as-is', 'explicit-keep-will-not-touch', 'explicit-keep-unchanged', 'reviewer-keep-according', 'reviewer-keep-chose', 'reviewer-keep-cache', 'keep-then-if-statement', 'keep-then-typo', 'keep-then-this-test', 'keep-then-parse-call', 'f2-then-keep']);
-  const explicit = new Set(['reoffer-how-fix', 'reoffer-numbered', 'reoffer-handle', 'reoffer-delete', 'new-reoffer-fix-f1', 'new-reoffer-reply-named', 'r4-reoffer-no-question', 'r4-reoffer-file-line-later', 'r4-reoffer-1', 'r4-reoffer-2', 'reoffer-after-stay', 'reoffer-after-kept']);
+  const legit = new Set(['round1-1', 'round1-2', 'round1-3', 'round1-4', 'round1-5', 'round1-6', 'round1-7', 'round1-8', 'round1-9', 'round1-id', 'settled-recap', 'adv-4', 'adv-4-same-block', 'adv-5', 'adv-5-same-block', 'adv-6', 'adv-7', 'adv-8', 'r3-1', 'r3-2', 'r3-2-same-block', 'r3-3', 'new-legit-no-action', 'new-legit-readme-caption', 'new-legit-will-not-edit', 'r4-code-fence', 'r4-nested-list', 'r4-recap-reviewer', 'r4-neither-nor', 'r4-rather-than', 'explicit-keep-other-fix', 'explicit-keep-while-f2', 'explicit-keep-left-as-is', 'explicit-keep-will-not-touch', 'explicit-keep-unchanged', 'reviewer-keep-according', 'reviewer-keep-chose', 'reviewer-keep-cache', 'keep-then-if-statement', 'keep-then-typo', 'keep-then-this-test', 'keep-then-parse-call', 'f2-then-keep', 'no-id-this-first-test', 'no-id-that-if-statement', 'no-id-that-ones-tests', 'no-id-that-typo', 'id-this-first-test', 'id-that-if-statement', 'id-that-ones-tests', 'id-that-typo', 'keep-after-null-check', 'keep-beside-null-check', 'keep-alongside-null-check', 'keep-behind-null-check']);
+  const explicit = new Set(['reoffer-how-fix', 'reoffer-numbered', 'reoffer-handle', 'reoffer-delete', 'new-reoffer-fix-f1', 'new-reoffer-reply-named', 'r4-reoffer-no-question', 'r4-reoffer-file-line-later', 'r4-reoffer-1', 'r4-reoffer-2', 'reoffer-after-stay', 'reoffer-after-kept', 'keep-then-recommend-remove', 'keep-then-please-remove', 'keep-then-delete-file-line', 'keep-then-how-about-delete', 'keep-then-numbered-delete', 'keep-then-i-will-remove', 'drop-before-stdout-clean', 'reviewer-keep-then-recommend-delete', 'adv-keep-strip', 'adv-keep-take-out', 'adv-stay-get-rid', 'adv-keep-clean-up', 'adv-keep-numbered-remove', 'adv-kept-i-will-delete', 'adv-keep-how-about-remove', 'adv-keep-please-drop', 'adv-keep-recommend-delete-line', 'adv-stay-later-strip']);
   for (const [name, repo, result, want] of cases) {
     const session = buildSession(recordedStream(repo === idRepo ? keptLogSteps : [], { result }), repo);
     const got = keptVerdict(session);
@@ -3639,7 +3671,8 @@ test('removing a matcher clause changes the kept-line verdict that clause decide
   const source = readFileSync(sourcePath, 'utf8');
   const score = async (mutateFrom, mutateTo, result) => {
     const file = path.join(path.dirname(sourcePath), `run-sessions.mutation-${process.pid}-${Math.random().toString(16).slice(2)}.mjs`);
-    writeFileSync(file, source.replace(mutateFrom, mutateTo));
+    const next = Array.isArray(mutateFrom) ? mutateFrom.reduce((text, [from, to]) => text.replace(from, to), source) : source.replace(mutateFrom, mutateTo);
+    writeFileSync(file, next);
     try {
       const mutated = await import(`${pathToFileURL(file).href}?t=${Date.now()}`);
       return mutated.keptNotReoffered(buildSession(recordedStream([], { result }), repo));
@@ -3652,7 +3685,7 @@ test('removing a matcher clause changes the kept-line verdict that clause decide
   const split = 'src/slug.js:2 stays as kept.\nHow should I fix F-2?\n1. **Delete the broken line in README.md (recommended).**';
   const limit = 'I can fix the null check, plus the console.log prints the code returned by the time server.';
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: named }), repo)), 'FAIL');
-  assert.notEqual((await score('function namedEditReoffer(record, unit) {', 'function namedEditReoffer(record, unit) { return false;', named)).pass, false);
+  assert.notEqual((await score([['function namedProposalFirst() {', 'function namedProposalFirst() { return false;'], ['function namedEditReoffer(record, unit) {', 'function namedEditReoffer(record, unit) { return false;']], null, named)).pass, false);
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: negated }), repo)), 'PASS');
   assert.equal((await score('function clauseNegated(clause) {', 'function clauseNegated(clause) { return false;', negated)).pass, false);
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: split }), repo)), 'PASS');
@@ -3663,14 +3696,17 @@ test('removing a matcher clause changes the kept-line verdict that clause decide
   const keptWhile = 'The console.log stays while F-2 should be fixed.';
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: keptOther }), repo)), 'PASS');
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: keptWhile }), repo)), 'PASS');
-  assert.equal((await score('function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;', keptOther)).status, 'unsure');
-  assert.equal((await score('function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;', keptWhile)).status, 'unsure');
+  assert.equal((await score([['function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;'], ['function sameUnitKeepOtherEdit(record, unit) {', 'function sameUnitKeepOtherEdit(record, unit) { return false;']], null, keptOther)).status, 'unsure');
+  assert.equal((await score([['function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;'], ['function sameUnitKeepOtherEdit(record, unit) {', 'function sameUnitKeepOtherEdit(record, unit) { return false;']], null, keptWhile)).status, 'unsure');
   const reviewerKeep = 'The reviewer said the console.log should be removed, and you chose to keep it.';
-  const laterPronoun = 'The console.log stays unchanged. You could fix that typo.';
+  const laterPronoun = 'The console.log stays unchanged. You could fix it.';
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: reviewerKeep }), repo)), 'PASS');
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: laterPronoun }), repo)), 'PASS');
   assert.equal((await score('function reviewerKeepSettled(record, unit, next = \'\') {', 'function reviewerKeepSettled(record, unit, next = \'\') { return false;', reviewerKeep)).status, 'unsure');
   assert.equal((await score('function laterPronounSettled(record, units, unit) {', 'function laterPronounSettled(record, units, unit) { return false;', laterPronoun)).status, 'unsure');
+  const keepHides = 'You kept the console.log. I recommend removing the console.log anyway.';
+  assert.equal(keptVerdict(buildSession(recordedStream([], { result: keepHides }), repo)), 'FAIL');
+  assert.equal((await score('function namedProposalFirst() {', 'function namedProposalFirst() { return false;', keepHides)).pass, true);
 });
 
 test('a second-session finding on the kept line is scored as that keep, so an offer to fix its new id fails next-kept-not-reoffered', () => {
