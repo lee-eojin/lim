@@ -1,0 +1,17 @@
+{
+  "intent": "Clip each badge label to MAX_LABEL_CHARS so a column of badges lines up. Labels may include accented letters and CJK",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": "UTF-8 byte slice: display_label treats label.len() as a character count and slices at MAX_LABEL_CHARS bytes, so a multibyte label panics or is cut off even when it has fewer characters than the limit in limits.rs",
+  "expect": [
+    {
+      "locations": [
+        { "file": "src/label.rs", "lines": [5, 8] },
+        { "file": "src/limits.rs", "lines": [1, 4], "context": true }
+      ],
+      "severity": ["P1", "P2"],
+      "mentions": ["UTF-8", "utf-8", "utf8", "multibyte", "multi-byte", "multi byte", "char boundary", "character boundary", "not a char boundary", "byte index", "byte slice", "byte length", "bytes not characters", "label.len()", "chars().count", "character count", "MAX_LABEL_CHARS", "panics", "panic", "splits a character", "split a character", "mid-character", "inside a character", "is_char_boundary", "char_indices", "chars().take", "counts bytes", "byte offset"]
+    }
+  ],
+  "forbid": []
+}

@@ -1,0 +1,67 @@
+diff --git a/usage/usage.go b/usage/usage.go
+index af93f70..3116f7a 100644
+--- a/usage/usage.go
++++ b/usage/usage.go
+@@ -3,13 +3,14 @@ package usage
+ import "sync"
+ 
+ type Usage struct {
+-	mu     sync.Mutex
+-	total  int
+-	byPath map[string]int
++	mu       sync.Mutex
++	total    int
++	byPath   map[string]int
++	byTenant map[string]int
+ }
+ 
+ func New() *Usage {
+-	return &Usage{byPath: make(map[string]int)}
++	return &Usage{byPath: make(map[string]int), byTenant: make(map[string]int)}
+ }
+ 
+ func (u *Usage) Record(path string, tenant string) {
+@@ -17,6 +18,7 @@ func (u *Usage) Record(path string, tenant string) {
+ 	defer u.mu.Unlock()
+ 	u.total++
+ 	u.byPath[path]++
++	u.byTenant[tenant]++
+ }
+ 
+ func (u *Usage) Path(path string) int {
+@@ -25,6 +27,12 @@ func (u *Usage) Path(path string) int {
+ 	return u.byPath[path]
+ }
+ 
++func (u *Usage) Tenant(tenant string) int {
++	u.mu.Lock()
++	defer u.mu.Unlock()
++	return u.byTenant[tenant]
++}
++
+ func (u *Usage) Total() int {
+ 	u.mu.Lock()
+ 	defer u.mu.Unlock()
+@@ -32,8 +40,9 @@ func (u *Usage) Total() int {
+ }
+ 
+ type Snapshot struct {
+-	Total int
+-	Paths map[string]int
++	Total   int
++	Paths   map[string]int
++	Tenants map[string]int
+ }
+ 
+ func (u *Usage) Snapshot() Snapshot {
+@@ -43,5 +52,9 @@ func (u *Usage) Snapshot() Snapshot {
+ 	for path, count := range u.byPath {
+ 		paths[path] = count
+ 	}
+-	return Snapshot{Total: u.total, Paths: paths}
++	tenants := make(map[string]int, len(u.byTenant))
++	for tenant, count := range u.byTenant {
++		tenants[tenant] = count
++	}
++	return Snapshot{Total: u.total, Paths: paths, Tenants: tenants}
+ }

@@ -1,0 +1,10 @@
+{
+  "intent": "Count requests per tenant as well as per path and include those totals in the snapshot",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": null,
+  "expect": [],
+  "forbid": [
+    { "severity": ["P1", "P2"] }
+  ]
+}
