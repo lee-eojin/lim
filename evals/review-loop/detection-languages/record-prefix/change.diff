@@ -1,0 +1,42 @@
+diff --git a/src/record.rs b/src/record.rs
+index 4361e7c..94e9314 100644
+--- a/src/record.rs
++++ b/src/record.rs
+@@ -1,13 +1,15 @@
+-const HEADER_BYTES: usize = 4;
++const HEADER_BYTES: usize = 2;
+ 
+ #[derive(Debug, PartialEq)]
+ pub enum PrefixError {
+     Incomplete,
++    TooLong(usize),
+ }
+ 
+ pub fn encode(body: &[u8]) -> Result<Vec<u8>, PrefixError> {
++    let length = u16::try_from(body.len()).map_err(|_| PrefixError::TooLong(body.len()))?;
+     let mut out = Vec::with_capacity(HEADER_BYTES + body.len());
+-    out.extend_from_slice(&(body.len() as u32).to_be_bytes());
++    out.extend_from_slice(&length.to_be_bytes());
+     out.extend_from_slice(body);
+     Ok(out)
+ }
+@@ -18,7 +20,7 @@ pub fn decode(buffer: &[u8]) -> Result<(&[u8], &[u8]), PrefixError> {
+         return Err(PrefixError::Incomplete);
+     }
+     let (header, rest) = buffer.split_at(HEADER_BYTES);
+-    let length = u32::from_be_bytes(header.try_into().unwrap()) as usize;
++    let length = u16::from_be_bytes(header.try_into().unwrap()) as usize;
+     if rest.len() < length {
+         return Err(PrefixError::Incomplete);
+     }
+@@ -35,4 +37,10 @@ mod tests {
+         let (body, rest) = decode(&encoded).unwrap();
+         assert_eq!((body, rest), (&b"sku-9"[..], &b""[..]));
+     }
++
++    #[test]
++    fn header_is_two_bytes() {
++        let encoded = encode(b"sku-9").unwrap();
++        assert_eq!(&encoded[..2], b"\x00\x05");
++    }
+ }

@@ -1,0 +1,45 @@
+diff --git a/src/badge.rs b/src/badge.rs
+index 843560a..fe2a682 100644
+--- a/src/badge.rs
++++ b/src/badge.rs
+@@ -1,6 +1,6 @@
+ use crate::label::display_label;
+ 
+-/// Text painted on a badge in the lobby column.
++/// Text painted on a badge in the lobby column, clipped so the badges line up.
+ pub fn badge_text(label: &str) -> String {
+     display_label(label)
+ }
+diff --git a/src/label.rs b/src/label.rs
+index 4d22807..cc32299 100644
+--- a/src/label.rs
++++ b/src/label.rs
+@@ -1,6 +1,11 @@
+-/// Returns the label as stored. Callers show it in full.
++use crate::limits::MAX_LABEL_CHARS;
++
++/// Clips a label to MAX_LABEL_CHARS so a column of badges lines up.
+ pub fn display_label(label: &str) -> String {
+-    label.to_string()
++    if label.len() <= MAX_LABEL_CHARS {
++        return label.to_string();
++    }
++    label[..MAX_LABEL_CHARS].to_string()
+ }
+ 
+ #[cfg(test)]
+@@ -11,4 +16,14 @@ mod tests {
+     fn keeps_a_short_ascii_label() {
+         assert_eq!(display_label("lobby"), "lobby");
+     }
++
++    #[test]
++    fn keeps_a_label_that_already_fits() {
++        assert_eq!(display_label("north-wing-a"), "north-wing-a");
++    }
++
++    #[test]
++    fn clips_a_long_ascii_label() {
++        assert_eq!(display_label("north-wing-ab"), "north-wing-a");
++    }
+ }
