@@ -373,7 +373,7 @@ async function main() {
     results.push(...await runInvariants({ jar, decideNext, configText, bounds, invariants: mainInvariants, workers }));
   }
   if (endedInvariants.length) {
-    console.log(`EndedCheckReoffered uses ${endedBounds.slots} finding, max ${endedBounds.maxRounds} rounds, rounds up to ${endedBounds.roundLimit}`);
+    console.log(`EndedCheckReoffered uses ${endedBounds.slots} findings, max ${endedBounds.maxRounds} rounds, rounds up to ${endedBounds.roundLimit}`);
     const workers = Math.max(1, availableParallelism());
     results.push(...await runInvariants({
       jar, decideNext, configText: endedText, bounds: endedBounds, invariants: endedInvariants, workers,

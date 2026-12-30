@@ -143,10 +143,14 @@ EndedCheckSlots(before, after) ==
 MarkEnded(l, slots) ==
   [l EXCEPT !.endedChecks = @ \cup slots]
 
+MarkFinal(l, before, after) ==
+  [MarkEnded(l, EndedCheckSlots(before, after)) EXCEPT !.finalCheckEnded = @ \/ EndedCheckSlots(before, after) # {}]
+
 Init ==
   /\ loop = [awaiting |-> "none", round |-> 0, counts |-> <<>>, unattended |-> FALSE, stopReason |-> "none",
              stoppedBy |-> "none", stopUnproven |-> FALSE, everKept |-> {}, notKept |-> {}, heldReviewer |-> {},
-             endedChecks |-> {}, run |-> 1, findings |-> [s \in Slots |-> Fresh]]
+             endedChecks |-> {}, checksEndedTwo |-> FALSE, finalCheckEnded |-> FALSE,
+             run |-> 1, findings |-> [s \in Slots |-> Fresh]]
   /\ cmd = [name |-> "init"]
   /\ ledger = {}
 
@@ -177,7 +181,7 @@ StartResume ==
        LET l2 == IF unattended THEN MakeUnattended(l1) ELSE MakeAttended(l1)
        IN /\ l2 # loop
           /\ ledger' \in LedgerAfterFinalChecks(loop)
-          /\ loop' = MarkEnded(l2, EndedCheckSlots(ledger, ledger'))
+          /\ loop' = MarkFinal(l2, ledger, ledger')
           /\ cmd' = [name |-> "start", unattended |-> unattended, resume |-> TRUE]
 
 \* record in loop.mjs (recordReview). Slots are reported in order, so new is the next k unreported slots.
@@ -210,7 +214,7 @@ NextCommand ==
      \/ /\ loop.awaiting = "proof"
         /\ \E l1 \in StopIfProven(loop) \ {loop} :
              \E l2 \in IF l1.awaiting = "fix" THEN FixRound(l1) ELSE {l1} :
-                  /\ loop' = MarkEnded(l2, EndedCheckSlots(ledger, ledger'))
+                  /\ loop' = MarkFinal(l2, ledger, ledger')
                   /\ cmd' = [name |-> "next"]
 
 \* rule in loop.mjs: a regression test draft or a no-test reason for one finding, then stopIfProven.
@@ -222,14 +226,14 @@ RuleCommand ==
     /\ IF loop.findings[s].decision = "rule"
        THEN /\ \E l2 \in StopIfProven(loop) \ {loop} :
                  /\ ledger' \in LedgerAfterFinalChecks(loop)
-                 /\ loop' = MarkEnded(l2, EndedCheckSlots(ledger, ledger'))
+                 /\ loop' = MarkFinal(l2, ledger, ledger')
                  /\ cmd' = [name |-> "rule", slot |-> s, outcome |-> "ruleDraft"]
        ELSE /\ BeingFixed(loop, s)
             /\ \E outcome \in {"noTest", "test", "missed"} :
                  LET l1 == [loop EXCEPT !.findings[s].regression = IF outcome = "missed" THEN "none" ELSE outcome]
                  IN \E l2 \in StopIfProven(l1), after \in LedgerAfterFinalChecks(l1) :
                       /\ <<l2, after>> # <<loop, ledger>>
-                      /\ loop' = MarkEnded(l2, EndedCheckSlots(ledger, after))
+                      /\ loop' = MarkFinal(l2, ledger, after)
                       /\ ledger' = after
                       /\ cmd' = [name |-> "rule", slot |-> s, outcome |-> outcome]
 
@@ -258,7 +262,8 @@ ChecksCommand ==
   /\ \E passed \in SUBSET {pair \in ledger : pair[2] = "check"} :
        /\ passed # {}
        /\ ledger' = ledger \ passed
-       /\ loop' = MarkEnded(loop, {s \in Slots : <<s, "check">> \in passed})
+       /\ loop' = [MarkEnded(loop, {s \in Slots : <<s, "check">> \in passed})
+                    EXCEPT !.checksEndedTwo = @ \/ Cardinality(passed) >= 2]
   /\ cmd' = [name |-> "checks"]
 
 \* decide in loop.mjs. It does not look at awaiting, so it can run in any state.
@@ -293,7 +298,7 @@ Next == StartFresh \/ StartNewRun \/ StartResume \/ Record \/ NextCommand \/ Rul
 \* TLC treats states that differ only in the last command as one state.
 \* View drops endedChecks so the five older invariants keep today's state space.
 \* FullView keeps endedChecks for EndedCheckReoffered.
-View == <<[loop EXCEPT !.endedChecks = {}], ledger>>
+View == <<[loop EXCEPT !.endedChecks = {}, !.checksEndedTwo = FALSE, !.finalCheckEnded = FALSE], ledger>>
 FullView == <<loop, ledger>>
 
 WithinBounds == loop.round <= RoundLimit /\ loop.run <= MaxRuns
@@ -317,10 +322,11 @@ KeptNeverReoffered ==
   \A s \in loop.everKept \cup LedgerKept("check")
         \cup ((LedgerKept("reviewer") \cup loop.heldReviewer) \ loop.notKept) : s \notin Pending(loop)
 EndedCheckReoffered ==
-  /\ \A s \in loop.endedChecks : <<s, "check">> \notin ledger
-  /\ \A s \in loop.endedChecks :
-       ~(loop.findings[s].where = "kept" /\ loop.findings[s].route = "none"
-           /\ loop.findings[s].kind = "check" /\ <<s, "check">> \in ledger)
+  \A s \in loop.endedChecks : <<s, "check">> \notin ledger
+FinalCheckEndedAKeptCheck == loop.finalCheckEnded
+ChecksEndedTwoKeptChecks == loop.checksEndedTwo
+FinalCheckPathMissed == ~loop.finalCheckEnded
+TwoCheckPassMissed == ~loop.checksEndedTwo
 
 \* A modeling check, not a property: decideNext gets round = Len(counts) from the table.
 RoundMatchesCounts == loop.awaiting = "review" => Len(loop.counts) + 1 = loop.round

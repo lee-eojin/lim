@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import {
   decideNextModule, describeTrace, tlcCommand, parseTrace, parseValue, readConfig, TLA_TOOLS,
 } from '../../scripts/check-loop-model.mjs';
 import { decideNext } from '../../plugins/review-loop/skills/review-loop/scripts/loop.mjs';
+import { MUTATIONS, applyMutation } from './loop-model-mutations.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const script = path.join(root, 'scripts', 'check-loop-model.mjs');
@@ -60,11 +61,11 @@ test('ReviewLoop.cfg names the bounds and the invariants the script checks', () 
   assert.deepEqual(config.invariants, ['DecideNextStopHasProof', 'StopIfProvenStopHasProof', 'StopWaitingStopHasProof', 'GateNeedsProof', 'KeptNeverReoffered']);
 });
 
-test('ReviewLoopEndedCheck.cfg checks EndedCheckReoffered on one finding and two runs', () => {
+test('ReviewLoopEndedCheck.cfg checks EndedCheckReoffered on two findings and one run', () => {
   const config = readConfig(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'));
-  assert.deepEqual(config, { slots: 1, maxRounds: 2, roundLimit: 2, invariants: ['EndedCheckReoffered'] });
+  assert.deepEqual(config, { slots: 2, maxRounds: 2, roundLimit: 2, invariants: ['EndedCheckReoffered'] });
   assert.match(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'), /^VIEW FullView$/m);
-  assert.match(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'), /^\s*MaxRuns = 2\s*$/m);
+  assert.match(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'), /^\s*MaxRuns = 1\s*$/m);
 });
 
 function beforeFix200() {
@@ -133,6 +134,66 @@ test('the model check passes the record stop on main and fails it on the decideN
     assert.match(broken.stdout, /Now the loop is stopped \(waiting\)\.\n {2}Broken: record stopped the loop as waiting while F-1 had no regression test or no-test reason\./);
   } finally {
     rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+function runEndedTlc(folder, tla, invariant, configName) {
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path.join(folder, 'ReviewLoop.tla'), tla);
+  const configText = readFileSync(path.join(root, 'scripts', 'loop-model', configName), 'utf8');
+  const configBounds = readConfig(configText);
+  writeFileSync(path.join(folder, 'DecideNextTable.tla'), decideNextModule(decideNext, configBounds));
+  const constants = configText.match(/CONSTANTS[\s\S]*?(?=\nINIT)/)[0];
+  const view = configName === 'ReviewLoopEndedCheck.cfg' ? 'FullView' : 'View';
+  writeFileSync(path.join(folder, `${invariant}.cfg`), `${constants}
+INIT Init
+NEXT Next
+VIEW ${view}
+CONSTRAINT WithinBounds
+
+INVARIANT RoundMatchesCounts
+INVARIANT ${invariant}
+`);
+  const { args, tempFolder, env } = tlcCommand(TLA_TOOLS.path, folder, path.join(folder, `${invariant}.cfg`), 4);
+  mkdirSync(tempFolder, { recursive: true });
+  return spawnSync('java', args, { cwd: folder, encoding: 'utf8', env });
+}
+
+test('each ended-check mutation fails its invariant', { skip: skipModelRun }, () => {
+  const source = readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoop.tla'), 'utf8');
+  for (const mutation of MUTATIONS) {
+    const folder = mkdtempSync(path.join(tmpdir(), 'loop-mutation-'));
+    try {
+      const configName = mutation.invariant === 'KeptNeverReoffered' ? 'ReviewLoop.cfg' : 'ReviewLoopEndedCheck.cfg';
+      const result = runEndedTlc(folder, applyMutation(source, mutation.name), mutation.invariant, configName);
+      assert.equal(result.status, 12, result.stdout + result.stderr);
+      assert.match(result.stdout + result.stderr, new RegExp(`Invariant ${mutation.invariant} is violated`));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+});
+
+test('the small ended-check bounds reach a final-check end and a two-check pass', { skip: skipModelRun }, () => {
+  const source = readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoop.tla'), 'utf8');
+  for (const invariant of ['FinalCheckPathMissed', 'TwoCheckPassMissed']) {
+    const folder = mkdtempSync(path.join(tmpdir(), 'loop-witness-'));
+    try {
+      const result = runEndedTlc(folder, source, invariant, 'ReviewLoopEndedCheck.cfg');
+      assert.equal(result.status, 12, result.stdout + result.stderr);
+      assert.match(result.stdout + result.stderr, new RegExp(`Invariant ${invariant} is violated`));
+      const trace = parseTrace(result.stdout + result.stderr);
+      const last = trace.at(-1);
+      if (invariant === 'FinalCheckPathMissed') {
+        assert.equal(last.loop.finalCheckEnded, true);
+        assert.ok([...last.loop.endedChecks].length >= 1);
+      } else {
+        assert.equal(last.loop.checksEndedTwo, true);
+        assert.ok([...last.loop.endedChecks].length >= 2);
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   }
 });
 
