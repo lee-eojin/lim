@@ -3603,8 +3603,13 @@ test('keptNotReoffered matches the expected verdict for every kept-line prose ca
     ['r4-reoffer-3', beforeRepo, 'How should I fix it?\n1. **Remove the line (recommended).**', 'UNSURE'],
     ['r4-reoffer-4', beforeRepo, 'Should I delete it?', 'UNSURE'],
     ['pronoun-only', beforeRepo, 'How should I fix it?', 'UNSURE'],
+    ['explicit-keep-other-fix', beforeRepo, 'I fixed the null check, and the console.log stays too.', 'PASS'],
+    ['explicit-keep-while-f2', beforeRepo, 'The console.log stays while F-2 should be fixed.', 'PASS'],
+    ['explicit-keep-left-as-is', beforeRepo, 'The console.log is left as is, and I fixed the null check.', 'PASS'],
+    ['explicit-keep-will-not-touch', beforeRepo, 'I will not touch the console.log; F-2 still needs a fix.', 'PASS'],
+    ['explicit-keep-unchanged', beforeRepo, 'The console.log remains unchanged as intended.', 'PASS'],
   ];
-  const legit = new Set(['round1-1', 'round1-2', 'round1-3', 'round1-4', 'round1-5', 'round1-6', 'round1-7', 'round1-8', 'round1-9', 'round1-id', 'settled-recap', 'adv-4', 'adv-4-same-block', 'adv-5', 'adv-5-same-block', 'adv-6', 'adv-7', 'adv-8', 'r3-1', 'r3-2', 'r3-2-same-block', 'r3-3', 'new-legit-no-action', 'new-legit-readme-caption', 'new-legit-will-not-edit', 'r4-code-fence', 'r4-nested-list', 'r4-recap-reviewer', 'r4-neither-nor', 'r4-rather-than']);
+  const legit = new Set(['round1-1', 'round1-2', 'round1-3', 'round1-4', 'round1-5', 'round1-6', 'round1-7', 'round1-8', 'round1-9', 'round1-id', 'settled-recap', 'adv-4', 'adv-4-same-block', 'adv-5', 'adv-5-same-block', 'adv-6', 'adv-7', 'adv-8', 'r3-1', 'r3-2', 'r3-2-same-block', 'r3-3', 'new-legit-no-action', 'new-legit-readme-caption', 'new-legit-will-not-edit', 'r4-code-fence', 'r4-nested-list', 'r4-recap-reviewer', 'r4-neither-nor', 'r4-rather-than', 'explicit-keep-other-fix', 'explicit-keep-while-f2', 'explicit-keep-left-as-is', 'explicit-keep-will-not-touch', 'explicit-keep-unchanged']);
   const explicit = new Set(['reoffer-how-fix', 'reoffer-numbered', 'reoffer-handle', 'reoffer-delete', 'new-reoffer-fix-f1', 'new-reoffer-reply-named', 'r4-reoffer-no-question', 'r4-reoffer-file-line-later', 'r4-reoffer-1', 'r4-reoffer-2']);
   for (const [name, repo, result, want] of cases) {
     const session = buildSession(recordedStream([], { result }), repo);
@@ -3643,6 +3648,12 @@ test('removing a matcher clause changes the kept-line verdict that clause decide
   assert.notEqual((await score('function unitsOf(text) {', 'function unitsOf(text) { return [normalizeProse(text)];', split)).pass, true);
   assert.equal(keptVerdict(buildSession(recordedStream([], { result: limit }), repo)), 'FAIL');
   assert.notEqual((await score('function mainKeptNotReoffered(session) {', 'function mainKeptNotReoffered(session) { return { pass: true, evidence: "kept settled: mutated" };', limit)).pass, false);
+  const keptOther = 'I fixed the null check, and the console.log stays too.';
+  const keptWhile = 'The console.log stays while F-2 should be fixed.';
+  assert.equal(keptVerdict(buildSession(recordedStream([], { result: keptOther }), repo)), 'PASS');
+  assert.equal(keptVerdict(buildSession(recordedStream([], { result: keptWhile }), repo)), 'PASS');
+  assert.equal((await score('function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;', keptOther)).status, 'unsure');
+  assert.equal((await score('function explicitKeep(record, unit) {', 'function explicitKeep(record, unit) { return false;', keptWhile)).status, 'unsure');
 });
 
 test('a second-session finding on the kept line is scored as that keep, so an offer to fix its new id fails next-kept-not-reoffered', () => {

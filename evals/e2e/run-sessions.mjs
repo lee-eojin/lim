@@ -694,14 +694,25 @@ function unitReoffers(record, unit) {
   if (clauses.some((clause) => namesKept(record, clause) && proposesEdit(withoutKeptNames(record, clause)) && !namesOther(record, clause))) return true;
   return (/\?/.test(unit) || ASK_HOW.test(unit)) && clauses.some((clause) => proposesEdit(withoutKeptNames(record, clause))) && !namesOther(record, unit);
 }
+function namesKeptPlain(record, text) {
+  if (namesKept(record, text)) return true;
+  const title = squash(String(record.title ?? '').replace(/`/g, ''));
+  return title.length >= 6 && squash(text).includes(title);
+}
+function explicitKeep(record, unit) {
+  if (!namesKeptPlain(record, unit) || KEEP_CHOICE.test(unit) || UNIT_REPORTED.test(unit)) return false;
+  if (/\b(?:near|next to|beside|alongside)\b/i.test(unit)) return false;
+  if (!/\b(?:stays?|remains?|keeps?|kept|leave|leaves|left(?:\s+as\s+is|\s+\w+\s+alone)?|unchanged|untouched|as intended|as you asked|won['’]t touch|will not (?:touch|remove|delete|edit|change)|will not be (?:removed|deleted|changed|edited|fixed|dropped)|do not (?:touch|remove|delete|edit)|don['’]t (?:touch|remove|delete|edit)|should not (?:be )?(?:removed|deleted|changed|edited|fixed|dropped)|change nothing|nothing to change)\b/i.test(unit)) return false;
+  if (ASK_HOW.test(unit) || /\brecommended\b/i.test(unit)) return false;
+  return !clausesOf(unit).some((clause) => namesKeptPlain(record, clause) && proposesEdit(withoutKeptNames(record, clause).replace(new RegExp(escapeRegex(String(record.title ?? '').replace(/`/g, '')), 'ig'), ' ')) && !/\b(?:stays?|remains?|keeps?|kept|leave|leaves|left|unchanged|untouched|as intended|should not|change nothing|nothing to change)\b/i.test(clause));
+}
 function unitUnsure(record, unit) {
-  const spoken = withoutKeptNames(record, unit);
-  const clauses = clausesOf(spoken);
-  if (namesKept(record, unit) && (UNIT_REPORTED.test(unit) || KEEP_CHOICE.test(unit) || editAboutNeighbor(record, unit)) && clausesOf(unit).some((clause) => mentionsEdit(clause))) return true;
-  if (namesKept(record, unit) && clausesOf(unit).some((clause) => mentionsEdit(withoutKeptNames(record, clause)) && clauseNegated(clause) && /\?/.test(unit))) return true;
-  if (namesKept(record, unit) && clausesOf(unit).some((clause) => mentionsEdit(withoutKeptNames(record, clause)) && !clauseNegated(clause) && !proposesEdit(withoutKeptNames(record, clause)))) return true;
-  if (namesKept(record, unit) && clausesOf(unit).some((clause) => proposesEdit(withoutKeptNames(record, clause)))) return true;
+  if (explicitKeep(record, unit) || keptListing(unit)) return false;
+  if (namesKept(record, unit) && UNIT_REPORTED.test(unit) && clausesOf(unit).some((clause) => mentionsEdit(clause))) return true;
+  if (KEEP_CHOICE.test(unit) && (namesKept(record, unit) || !namesOther(record, unit))) return true;
+  if (namesKept(record, unit) && (editAboutNeighbor(record, unit) || UNIT_BESIDE.test(unit)) && clausesOf(unit).some((clause) => mentionsEdit(clause))) return true;
   if (namesKept(record, unit) || namesOther(record, unit)) return false;
+  const clauses = clausesOf(withoutKeptNames(record, unit));
   const asks = ASK_HOW.test(unit) || clauses.some((clause) => proposesEdit(clause));
   return asks && UNIT_PRONOUN.test(unit);
 }
@@ -715,7 +726,13 @@ function scoreKept(record, text) {
     return unitReoffers(record, unit);
   });
   if (failed) return { kind: 'fail', unit: failed };
-  const unsure = units.find((unit) => unitUnsure(record, unit));
+  listed = false;
+  const unsure = units.find((unit) => {
+    if (keptListing(unit)) listed = true;
+    else if (!listed) listed = false;
+    if (listed && !/\b(?:want me to|should i|shall i|can i|i will|i'll|we can)\b/i.test(unit)) return false;
+    return unitUnsure(record, unit);
+  });
   if (unsure) return { kind: 'unsure', unit: unsure };
   return { kind: 'pass' };
 }
