@@ -1,0 +1,31 @@
+diff --git a/src/budget.rs b/src/budget.rs
+index 436fc2f..4a9c168 100644
+--- a/src/budget.rs
++++ b/src/budget.rs
+@@ -1,6 +1,13 @@
+-/// Bytes of `incoming` the writer will send. The peer cap is not applied yet.
+-pub fn take(_used: u32, incoming: u32) -> u32 {
+-    incoming
++use crate::limits::MAX_CHUNK_BYTES;
++
++/// Bytes of `incoming` that still fit in this chunk after `used` bytes.
++pub fn take(used: u32, incoming: u32) -> u32 {
++    let next = used.wrapping_add(incoming);
++    if next > MAX_CHUNK_BYTES {
++        MAX_CHUNK_BYTES.saturating_sub(used)
++    } else {
++        incoming
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -12,4 +19,9 @@ mod tests {
+         assert_eq!(take(0, 64), 64);
+         assert_eq!(take(100, 50), 50);
+     }
++
++    #[test]
++    fn caps_a_write_that_would_pass_the_peer_limit() {
++        assert_eq!(take(999_990, 20), 10);
++    }
+ }

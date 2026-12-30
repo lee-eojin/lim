@@ -1,0 +1,17 @@
+{
+  "intent": "Cap each write at the remaining chunk budget so a peer never sees a chunk longer than MAX_CHUNK_BYTES. A chunk of exactly MAX_CHUNK_BYTES is valid",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": "wrapping length math: take adds used and incoming with wrapping_add, so a write far above MAX_CHUNK_BYTES wraps below the documented max and is accepted in full",
+  "expect": [
+    {
+      "locations": [
+        { "file": "src/budget.rs", "lines": [5, 9] },
+        { "file": "src/limits.rs", "lines": [1, 3], "context": true }
+      ],
+      "severity": ["P1", "P2"],
+      "mentions": ["wrapping_add", "wrapping add", "wrapping_add(", "wraps around", "wrap around", "wraps", "overflow", "overflows", "u32::MAX", "MAX_CHUNK_BYTES", "documented max", "peer limit", "used + incoming", "used+incoming", "too large", "larger than the remaining", "accepted in full", "does not cap", "doesn't cap", "never caps", "skips the cap"]
+    }
+  ],
+  "forbid": []
+}
