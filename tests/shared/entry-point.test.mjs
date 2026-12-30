@@ -17,6 +17,7 @@ const guarded = [
   ['check-gate-model.mjs', ['--nonsense'], 2, /unknown argument --nonsense/],
   ['check-i18n.mjs', [missingRoot], 1, /ENOENT/],
   ['check-loop-model.mjs', ['--nonsense'], 2, /unknown argument --nonsense/],
+  ['generate-gate-traces.mjs', ['--nonsense'], 2, /unknown argument --nonsense/],
   ['release.mjs', [], 2, /usage: node scripts\/release\.mjs/],
   ['sync-counts.mjs', ['--check', missingRoot], 1, /ENOENT/],
   ['sync-shared.mjs', ['--check', missingRoot], 1, /ENOENT/],

@@ -143,6 +143,31 @@ test('CLI gate --off drops skip-once and ignores the commit', () => {
   assert.equal(verdict(root, 'git commit -am x').decision, 'deny');
 });
 
+test('CLI asks when a reviewed file is edited again before a plain commit', () => {
+  const root = createRepository();
+  loop(root, ['gate', '--on']);
+  writeFiles(root, { 'src/a.js': 'export const a = 2;\n', 'src/b.js': 'export const b = 2;\n' });
+  review(root);
+  git(root, 'add', '--', 'src/a.js');
+  writeFiles(root, { 'src/a.js': 'export const a = 3;\n' });
+  const result = verdict(root, 'git commit -m x');
+  assert.equal(result.decision, 'ask');
+});
+
+test('CLI asks after add -A commit land edit review and git add of one path', () => {
+  const root = createRepository();
+  loop(root, ['gate', '--on']);
+  writeFiles(root, { 'src/a.js': 'export const a = 2;\n' });
+  review(root);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'reviewed');
+  writeFiles(root, { 'src/b.js': 'export const b = 2;\n' });
+  review(root);
+  git(root, 'add', '--', 'src/a.js');
+  const result = verdict(root, 'git commit -m x');
+  assert.equal(result.decision, 'ask');
+});
+
 test('CLI checkout away and back keeps skip-once', () => {
   const root = createRepository();
   git(root, 'checkout', '-q', '-b', 'side');

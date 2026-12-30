@@ -46,11 +46,27 @@ function commitsIndex() {
   return 9;
 }
 
+function stagedTree() {
+  return 10;
+}
+
+function skipsHooks() {
+  return 11;
+}
+
+function addStaging() {
+  return 12;
+}
+
+function headReflog() {
+  return 13;
+}
+
 function reportNotice() {
   return 'old';
 }
 `;
-const coverage = `- \`${loopPath}\`: \`pendingSkip\`, \`commitLandedSince\`, \`reviewVerdict\`, \`commitVerdict\`, \`gate\`, \`gateVerdicts\`, \`readGate\`, \`gateDecision\`, \`commitsIndex\`.`;
+const coverage = `- \`${loopPath}\`: \`pendingSkip\`, \`commitLandedSince\`, \`reviewVerdict\`, \`commitVerdict\`, \`gate\`, \`gateVerdicts\`, \`readGate\`, \`gateDecision\`, \`commitsIndex\`, \`stagedTree\`, \`skipsHooks\`, \`addStaging\`, \`headReflog\`.`;
 const skill = (sync, bullet = coverage) => `# Model\n\n${bullet}\n\nSync blob: \`${sync}\`. Confirmed here.\n`;
 const { LIM_MAIN_REMOTE, ...parentEnv } = process.env;
 const run = (cwd, { env = {} } = {}) => spawnSync(process.execPath, [script, cwd], { encoding: 'utf8', env: { ...parentEnv, ...env } });
@@ -88,6 +104,10 @@ for (const [label, from, to, name] of [
   ['readGate', '  return 7;', '  return 0;', 'readGate'],
   ['gateDecision', '  return 8;', '  return 0;', 'gateDecision'],
   ['commitsIndex', '  return 9;', '  return 0;', 'commitsIndex'],
+  ['stagedTree', '  return 10;', '  return 0;', 'stagedTree'],
+  ['skipsHooks', '  return 11;', '  return 0;', 'skipsHooks'],
+  ['addStaging', '  return 12;', '  return 0;', 'addStaging'],
+  ['headReflog', '  return 13;', '  return 0;', 'headReflog'],
 ]) {
   test(`an edit to ${label} fails`, (t) => {
     const { cwd, commitLoop } = fixture(t);

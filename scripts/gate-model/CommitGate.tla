@@ -1,54 +1,60 @@
 ----------------------------- MODULE CommitGate -----------------------------
-\* The commit gate in plugins/review-loop/skills/review-loop/scripts/loop.mjs.
-\* work, index, and reviewedTree are the files that differ from HEAD, so a later
-\* review can leave the index short of the new snapshot. skipConsumed and
-\* gateBumpedAfterSkip are history: they stay true after reset or gate --off.
-EXTENDS FiniteSets
+\* File contents are version counters. work, index, head, reviewed, and
+\* reviewHead map each file to a version, so a second edit, git add -A, and
+\* land after a commit stay faithful to loop.mjs. Invariants read lastDecision
+\* from the command actions, plus skip history.
+EXTENDS Naturals
+
+CONSTANTS MaxVer
 
 VARIABLES gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-          gateBumpedAfterSkip, headMoved, reviewed, work, index, reviewedTree,
-          lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd,
+          gateBumpedAfterSkip, reviewed, work, index, head, reviewedTree, reviewHead,
+          prevHead, lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd,
           declinedWithSkip, checked, cmd
 
 vars == <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-          gateBumpedAfterSkip, headMoved, reviewed, work, index, reviewedTree,
-          lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd,
+          gateBumpedAfterSkip, reviewed, work, index, head, reviewedTree, reviewHead,
+          prevHead, lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd,
           declinedWithSkip, checked, cmd>>
 
 Files == {"a", "b"}
+Versions == 0..MaxVer
+Zero == [f \in Files |-> 0]
 
-\* commitLandedSince in loop.mjs: a commit reached HEAD after the skip was asked.
+Same(left, right) == left = right
+
+HeadMoved == reviewed /\ ~Same(head, reviewHead)
+
+Unreviewed ==
+  reviewed /\ \E f \in Files : work[f] # reviewedTree[f] /\ reviewedTree[f] = reviewHead[f]
+
+ReviewedEdit ==
+  reviewed /\ ~Same(work, reviewedTree) /\ ~Unreviewed
+
 CommitLandedSince == landedSinceSkip
 
-\* pendingSkip in loop.mjs: skip-once.json is pending only while requestedAt is
-\* at least gate.json updatedAt and no commit has landed.
 PendingSkip == skipFile /\ skipFresh /\ ~CommitLandedSince
 
-\* reviewVerdict in loop.mjs for a finished review with proof and no pending
-\* decisions. A pending skip asks first. HEAD past the review base denies reuse.
-\* A file outside reviewedTree denies. A later edit of a reviewed file asks.
-\* Staging all counts as the reviewed tree. A partial git add asks when the
-\* staged tree differs. A staged tree that is neither the review nor HEAD denies.
+StagedTree(stagedInCommand) ==
+  IF stagedInCommand = "all" THEN work ELSE index
+
 ReviewVerdict(skipOnce, stagedInCommand) ==
   IF skipOnce THEN "ask"
   ELSE IF ~reviewed THEN "deny"
-  ELSE IF headMoved THEN "deny"
-  ELSE IF work # reviewedTree THEN
-         IF ~(work \subseteq reviewedTree) THEN "deny" ELSE "ask"
+  ELSE IF HeadMoved THEN "deny"
+  ELSE IF Unreviewed THEN "deny"
+  ELSE IF ReviewedEdit THEN "ask"
   ELSE
-    LET stagedTree == IF stagedInCommand = "all" THEN reviewedTree ELSE index
-    IN IF stagedTree = reviewedTree THEN "ask"
+    LET staged == StagedTree(stagedInCommand)
+    IN IF Same(staged, reviewedTree) THEN "ask"
        ELSE IF stagedInCommand = "some" THEN "ask"
-       ELSE IF stagedTree = {} THEN "ask"
+       ELSE IF Same(staged, head) THEN "ask"
        ELSE "deny"
 
-\* commitVerdict in loop.mjs: --no-verify turns allow or ask into ask, and leaves deny.
 CommitVerdict(skipOnce, stagedInCommand, noVerify) ==
   LET decision == ReviewVerdict(skipOnce, stagedInCommand)
   IN IF noVerify /\ decision # "deny" THEN "ask" ELSE decision
 
-\* gateVerdicts in loop.mjs: a disabled gate writes no verdict. readGate supplies
-\* enabled and skipOnce. commitsIndex chooses the index or the working tree.
 GateDecision(skipOnce, stagedInCommand, noVerify) ==
   IF ~gateOn THEN "ignored"
   ELSE CommitVerdict(skipOnce, stagedInCommand, noVerify)
@@ -61,11 +67,13 @@ Init ==
   /\ skipRequested = FALSE
   /\ skipConsumed = FALSE
   /\ gateBumpedAfterSkip = FALSE
-  /\ headMoved = FALSE
   /\ reviewed = FALSE
-  /\ work = {"a"}
-  /\ index = {}
-  /\ reviewedTree = {}
+  /\ work = Zero
+  /\ index = Zero
+  /\ head = Zero
+  /\ reviewedTree = Zero
+  /\ reviewHead = Zero
+  /\ prevHead = Zero
   /\ lastDecision = "none"
   /\ lastUsedSkip = FALSE
   /\ lastGateOn = FALSE
@@ -83,18 +91,16 @@ IdleCheck ==
   /\ lastTakesWorking' = FALSE
   /\ lastCmd' = "idle"
 
-\* gate --on in loop.mjs: updatedAt moves forward, so an older skip is stale.
 GateOn ==
-  /\ ~gateOn
   /\ gateOn' = TRUE
   /\ skipFresh' = FALSE
   /\ gateBumpedAfterSkip' = (gateBumpedAfterSkip \/ skipFile)
+  /\ declinedWithSkip' = FALSE
   /\ IdleCheck
   /\ cmd' = [name |-> "gateOn"]
-  /\ UNCHANGED <<skipFile, landedSinceSkip, skipRequested, skipConsumed, headMoved,
-                 reviewed, work, index, reviewedTree, declinedWithSkip>>
+  /\ UNCHANGED <<skipFile, landedSinceSkip, skipRequested, skipConsumed, reviewed,
+                 work, index, head, reviewedTree, reviewHead, prevHead>>
 
-\* gate --off in loop.mjs: skip-once.json is removed and updatedAt moves forward.
 GateOff ==
   /\ gateOn
   /\ gateOn' = FALSE
@@ -109,10 +115,9 @@ GateOff ==
   /\ lastTakesWorking' = FALSE
   /\ lastCmd' = "gateOff"
   /\ cmd' = [name |-> "gateOff"]
-  /\ UNCHANGED <<landedSinceSkip, skipRequested, skipConsumed, headMoved, reviewed,
-                 work, index, reviewedTree>>
+  /\ UNCHANGED <<landedSinceSkip, skipRequested, skipConsumed, reviewed, work, index, head,
+                 reviewedTree, reviewHead, prevHead>>
 
-\* gate --skip-once in loop.mjs.
 SkipOnce ==
   /\ gateOn
   /\ skipFile' = TRUE
@@ -124,72 +129,55 @@ SkipOnce ==
   /\ declinedWithSkip' = FALSE
   /\ IdleCheck
   /\ cmd' = [name |-> "skipOnce"]
-  /\ UNCHANGED <<gateOn, headMoved, reviewed, work, index, reviewedTree>>
+  /\ UNCHANGED <<gateOn, reviewed, work, index, head, reviewedTree, reviewHead, prevHead>>
 
-\* A finished review snapshots the working tree. The index is left as it is.
 Review ==
+  /\ ~Same(work, head)
   /\ reviewed' = TRUE
   /\ reviewedTree' = work
-  /\ headMoved' = FALSE
+  /\ reviewHead' = head
   /\ IdleCheck
   /\ cmd' = [name |-> "review"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, work, index, declinedWithSkip>>
+                 gateBumpedAfterSkip, work, index, head, prevHead, declinedWithSkip>>
 
-EditA ==
-  /\ work' = (work \cup {"a"})
+Edit(file) ==
+  /\ work[file] < MaxVer
+  /\ work' = [work EXCEPT ![file] = work[file] + 1]
   /\ IdleCheck
-  /\ cmd' = [name |-> "editA"]
+  /\ cmd' = [name |-> IF file = "a" THEN "editA" ELSE "editB"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, headMoved, reviewed, index, reviewedTree, declinedWithSkip>>
+                 gateBumpedAfterSkip, reviewed, index, head, reviewedTree, reviewHead, prevHead,
+                 declinedWithSkip>>
 
-EditB ==
-  /\ work' = (work \cup {"b"})
-  /\ IdleCheck
-  /\ cmd' = [name |-> "editB"]
-  /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, headMoved, reviewed, index, reviewedTree, declinedWithSkip>>
+EditA == Edit("a")
+EditB == Edit("b")
 
 StageAll ==
   /\ index' = work
   /\ IdleCheck
   /\ cmd' = [name |-> "stageAll"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, headMoved, reviewed, work, reviewedTree, declinedWithSkip>>
+                 gateBumpedAfterSkip, reviewed, work, head, reviewedTree, reviewHead, prevHead,
+                 declinedWithSkip>>
 
 StagePartial ==
-  /\ index' = (work \cap {"a"})
+  /\ index' = [index EXCEPT !["a"] = work["a"]]
   /\ IdleCheck
   /\ cmd' = [name |-> "stagePartial"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, headMoved, reviewed, work, reviewedTree, declinedWithSkip>>
+                 gateBumpedAfterSkip, reviewed, work, head, reviewedTree, reviewHead, prevHead,
+                 declinedWithSkip>>
 
 StageBase ==
-  /\ index' = {}
+  /\ index' = head
   /\ IdleCheck
   /\ cmd' = [name |-> "stageBase"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, headMoved, reviewed, work, reviewedTree, declinedWithSkip>>
+                 gateBumpedAfterSkip, reviewed, work, head, reviewedTree, reviewHead, prevHead,
+                 declinedWithSkip>>
 
-\* Checkout moves HEAD and writes a reflog entry that is not a commit (B160).
-CheckoutAway ==
-  /\ ~headMoved
-  /\ headMoved' = TRUE
-  /\ IdleCheck
-  /\ cmd' = [name |-> "checkoutAway"]
-  /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, reviewed, work, index, reviewedTree, declinedWithSkip>>
-
-CheckoutBack ==
-  /\ headMoved
-  /\ ~landedSinceSkip
-  /\ headMoved' = FALSE
-  /\ IdleCheck
-  /\ cmd' = [name |-> "checkoutBack"]
-  /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, reviewed, work, index, reviewedTree, declinedWithSkip>>
-
-Check(name, stagedInCommand, takesWorking, noVerify) ==
+Check(name, stagedInCommand, takesWorking, noVerify, stagedIndex) ==
   LET commandStaging == IF takesWorking THEN "all" ELSE stagedInCommand
       skipOnce == gateOn /\ PendingSkip
       decision == GateDecision(skipOnce, commandStaging, noVerify)
@@ -202,18 +190,18 @@ Check(name, stagedInCommand, takesWorking, noVerify) ==
      /\ skipFile' = (skipFile /\ PendingSkip)
      /\ skipFresh' = (skipFresh /\ PendingSkip)
      /\ declinedWithSkip' = FALSE
+     /\ index' = stagedIndex
      /\ cmd' = [name |-> name]
      /\ UNCHANGED <<gateOn, landedSinceSkip, skipRequested, skipConsumed, gateBumpedAfterSkip,
-                    headMoved, reviewed, work, index, reviewedTree>>
+                    reviewed, work, head, reviewedTree, reviewHead, prevHead>>
 
-CheckPlain == Check("checkPlain", "none", FALSE, FALSE)
-CheckAll == Check("checkAll", "all", TRUE, FALSE)
-PartialAddCommit == Check("partialAddCommit", "some", FALSE, FALSE)
-AddAllCommit == Check("addAllCommit", "all", FALSE, FALSE)
-NoVerifyCommit == Check("noVerifyCommit", "none", FALSE, TRUE)
-NoVerifyAll == Check("noVerifyAll", "all", TRUE, TRUE)
+CheckPlain == Check("checkPlain", "none", FALSE, FALSE, index)
+CheckAll == Check("checkAll", "all", TRUE, FALSE, index)
+PartialAddCommit == Check("partialAddCommit", "some", FALSE, FALSE, index)
+AddAllCommit == Check("addAllCommit", "all", TRUE, FALSE, index)
+NoVerifyCommit == Check("noVerifyCommit", "none", FALSE, TRUE, index)
+NoVerifyAll == Check("noVerifyAll", "all", TRUE, TRUE, index)
 
-\* Two commits in one command: skip covers only the first (B159).
 TwoCommits ==
   LET firstSkip == gateOn /\ PendingSkip
       first == GateDecision(firstSkip, "all", FALSE)
@@ -233,10 +221,8 @@ TwoCommits ==
      /\ declinedWithSkip' = FALSE
      /\ cmd' = [name |-> "twoCommits"]
      /\ UNCHANGED <<gateOn, landedSinceSkip, skipRequested, skipConsumed, gateBumpedAfterSkip,
-                    headMoved, reviewed, work, index, reviewedTree>>
+                    reviewed, work, index, head, reviewedTree, reviewHead, prevHead>>
 
-\* A declined prompt, or a chained command that fails before git commit, does
-\* not land a commit, so the skip stays (B156, B158).
 Decline ==
   /\ checked
   /\ lastDecision \in {"ask", "allow", "ignored"}
@@ -244,96 +230,156 @@ Decline ==
   /\ checked' = FALSE
   /\ cmd' = [name |-> "decline"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, headMoved, reviewed, work, index, reviewedTree,
+                 gateBumpedAfterSkip, reviewed, work, index, head, reviewedTree, reviewHead, prevHead,
                  lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd>>
 
 Land ==
   /\ checked
   /\ lastDecision \in {"ask", "allow", "ignored"}
-  /\ LET committed == IF lastTakesWorking THEN work ELSE index
-     IN /\ work' = work \ committed
-        /\ index' = index \ committed
-  /\ headMoved' = TRUE
+  /\ LET committed == IF lastCmd = "partialAddCommit" THEN [index EXCEPT !["a"] = work["a"]]
+                      ELSE IF lastTakesWorking THEN work
+                      ELSE index
+     IN /\ ~Same(committed, head)
+        /\ prevHead' = head
+        /\ head' = committed
+        /\ index' = committed
   /\ landedSinceSkip' = (landedSinceSkip \/ skipRequested)
   /\ skipConsumed' = (skipConsumed \/ skipRequested)
   /\ checked' = FALSE
   /\ declinedWithSkip' = FALSE
   /\ cmd' = [name |-> "land"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, skipRequested, gateBumpedAfterSkip, reviewed,
-                 reviewedTree, lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd>>
+                 work, reviewedTree, reviewHead, lastDecision, lastUsedSkip, lastGateOn,
+                 lastTakesWorking, lastCmd>>
 
-\* git reset after a landed commit moves HEAD back. The skip stays used up (B157).
 Reset ==
-  /\ headMoved
   /\ landedSinceSkip
-  /\ headMoved' = FALSE
-  /\ work' = {"a"}
-  /\ index' = {}
+  /\ ~Same(head, prevHead)
+  /\ head' = prevHead
   /\ IdleCheck
   /\ cmd' = [name |-> "reset"]
   /\ UNCHANGED <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-                 gateBumpedAfterSkip, reviewed, reviewedTree, declinedWithSkip>>
+                 gateBumpedAfterSkip, reviewed, work, index, reviewedTree, reviewHead, prevHead,
+                 declinedWithSkip>>
 
 Next ==
   \/ GateOn \/ GateOff \/ SkipOnce \/ Review
   \/ EditA \/ EditB
   \/ StageAll \/ StagePartial \/ StageBase
-  \/ CheckoutAway \/ CheckoutBack
   \/ CheckPlain \/ CheckAll \/ PartialAddCommit \/ AddAllCommit \/ NoVerifyCommit \/ NoVerifyAll
   \/ TwoCommits \/ Decline \/ Land \/ Reset
 
 View == <<gateOn, skipFile, skipFresh, landedSinceSkip, skipRequested, skipConsumed,
-          gateBumpedAfterSkip, headMoved, reviewed, work, index, reviewedTree,
-          lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd,
+          gateBumpedAfterSkip, reviewed, work, index, head, reviewedTree, reviewHead,
+          prevHead, lastDecision, lastUsedSkip, lastGateOn, lastTakesWorking, lastCmd,
           declinedWithSkip, checked>>
+
+CheckCmds == {"checkPlain", "checkAll", "partialAddCommit", "addAllCommit",
+              "noVerifyCommit", "noVerifyAll", "twoCommits"}
 
 SkipOnceConsumedOnceACommitLands == skipConsumed => ~PendingSkip
 
 DeclinedSkipStillPending == declinedWithSkip => PendingSkip
 
 HeadMoveDeniesReuse ==
-  /\ gateOn
-  /\ reviewed
-  /\ headMoved
-  /\ ~PendingSkip
-  => /\ ReviewVerdict(FALSE, "none") = "deny"
-     /\ ReviewVerdict(FALSE, "all") = "deny"
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd \in CheckCmds
+  /\ HeadMoved
+  => lastDecision = "deny"
 
 UnreviewedFileDenies ==
-  /\ gateOn
-  /\ reviewed
-  /\ ~headMoved
-  /\ ~(work \subseteq reviewedTree)
-  /\ ~PendingSkip
-  => ReviewVerdict(FALSE, "all") = "deny"
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd \in CheckCmds
+  /\ ~HeadMoved
+  /\ Unreviewed
+  => lastDecision = "deny"
+
+ReviewedEditAsks ==
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd \in {"checkPlain", "checkAll", "addAllCommit"}
+  /\ ~HeadMoved
+  /\ ReviewedEdit
+  => lastDecision = "ask"
 
 PartialStageAsks ==
-  /\ gateOn
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd = "partialAddCommit"
   /\ reviewed
-  /\ ~headMoved
-  /\ work = reviewedTree
-  /\ index # reviewedTree
-  /\ ~PendingSkip
-  => ReviewVerdict(FALSE, "some") = "ask"
+  /\ ~HeadMoved
+  /\ Same(work, reviewedTree)
+  => lastDecision = "ask"
 
 StagedMismatchDenies ==
-  /\ gateOn
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd \in {"checkPlain", "noVerifyCommit"}
   /\ reviewed
-  /\ ~headMoved
-  /\ work = reviewedTree
-  /\ index # reviewedTree
-  /\ index # {}
-  /\ ~PendingSkip
-  => /\ ReviewVerdict(FALSE, "none") = "deny"
-     /\ CommitVerdict(FALSE, "none", TRUE) = "deny"
+  /\ ~HeadMoved
+  /\ Same(work, reviewedTree)
+  /\ ~Same(index, reviewedTree)
+  /\ ~Same(index, head)
+  => lastDecision = "deny"
+
+EmptyIndexPlainCommitAsks ==
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd = "checkPlain"
+  /\ reviewed
+  /\ ~HeadMoved
+  /\ Same(work, reviewedTree)
+  /\ Same(index, head)
+  /\ ~Same(index, reviewedTree)
+  => lastDecision = "ask"
+
+PlainCommitUsesIndex ==
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd = "checkPlain"
+  /\ reviewed
+  /\ ~HeadMoved
+  /\ Same(work, reviewedTree)
+  /\ ~Same(index, work)
+  /\ ~Same(index, head)
+  => lastDecision = "deny"
+
+CommitAllUsesWork ==
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd = "checkAll"
+  /\ reviewed
+  /\ ~HeadMoved
+  /\ Same(work, reviewedTree)
+  => lastDecision = "ask"
+
+AddAllCommitUsesWork ==
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd = "addAllCommit"
+  /\ reviewed
+  /\ ~HeadMoved
+  /\ Same(work, reviewedTree)
+  => lastDecision = "ask"
 
 NoVerifyKeepsDeny ==
-  /\ gateOn
-  /\ reviewed
-  /\ ~headMoved
-  /\ ~(work \subseteq reviewedTree)
-  /\ ~PendingSkip
-  => CommitVerdict(FALSE, "all", TRUE) = "deny"
+  /\ checked
+  /\ lastGateOn
+  /\ ~lastUsedSkip
+  /\ lastCmd \in {"noVerifyCommit", "noVerifyAll"}
+  /\ (~reviewed \/ HeadMoved \/ Unreviewed)
+  => lastDecision = "deny"
 
 SkipCoversOnlyFirstCommit ==
   /\ checked
@@ -346,5 +392,9 @@ GateOffClearsSkip == ~gateOn => /\ ~skipFile /\ ~PendingSkip
 
 SkipHonorsGateOff == gateBumpedAfterSkip => ~PendingSkip
 
-GateOffIgnoresCommit == ~gateOn => GateDecision(FALSE, "all", FALSE) = "ignored"
+GateOffIgnoresCommit ==
+  /\ checked
+  /\ ~lastGateOn
+  /\ lastCmd \in CheckCmds
+  => lastDecision = "ignored"
 =============================================================================

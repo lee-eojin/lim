@@ -14,15 +14,20 @@ const SHORTEST_TRACE_WORKERS = 1;
 const BROKEN = {
   SkipOnceConsumedOnceACommitLands: () => 'a commit landed after skip-once, and pendingSkip still treats the skip as pending.',
   DeclinedSkipStillPending: () => 'a declined commit prompt cleared the one-time skip before any commit landed.',
-  HeadMoveDeniesReuse: () => 'HEAD moved past the review, and reviewVerdict still reused that review.',
-  UnreviewedFileDenies: () => 'a file that was not in the review changed, and reviewVerdict did not deny the commit.',
-  PartialStageAsks: () => 'a git add of some paths left the staged tree short of the review, and reviewVerdict did not ask.',
+  HeadMoveDeniesReuse: () => 'HEAD moved past the review, and the recorded lastDecision still reused that review.',
+  UnreviewedFileDenies: () => 'a file that was not in the review changed, and the recorded lastDecision did not deny the commit.',
+  ReviewedEditAsks: () => 'a reviewed file changed again after the review, and the recorded lastDecision did not ask.',
+  PartialStageAsks: () => 'a git add of some paths left the staged tree short of the review, and the recorded lastDecision did not ask.',
   StagedMismatchDenies: () => 'a commit whose staged tree differs from the review was allowed or asked when it must deny.',
+  EmptyIndexPlainCommitAsks: () => 'a plain commit whose index matches HEAD and is short of the review did not ask.',
+  PlainCommitUsesIndex: () => 'a plain commit whose index differs from the reviewed working tree was not denied.',
+  CommitAllUsesWork: () => 'git commit -a of the reviewed working tree was not asked.',
+  AddAllCommitUsesWork: () => 'git add -A && git commit of the reviewed working tree was not asked.',
   NoVerifyKeepsDeny: () => 'commitVerdict turned a deny into ask because the commit skipped git hooks.',
   SkipCoversOnlyFirstCommit: () => 'one skip covered a second commit in the same command.',
   GateOffClearsSkip: () => 'gate --off left skip-once pending.',
-  SkipHonorsGateOff: () => 'a skip asked before gate --off was still pending after the gate was turned off or on.',
-  GateOffIgnoresCommit: () => 'the commit gate was off, and the gate still judged the commit.',
+  SkipHonorsGateOff: () => 'a skip asked before gate --off or a later gate --on was still pending.',
+  GateOffIgnoresCommit: () => 'the commit gate was off, and the recorded lastDecision still judged the commit.',
 };
 
 export function readConfig(text) {
@@ -33,10 +38,14 @@ export function readConfig(text) {
 
 export function describeTrace(trace, invariant) {
   const steps = [];
-  const shown = (value) => Array.isArray(value) ? `{${value.join(', ')}}` : String(value);
-  trace.forEach(({ cmd, lastDecision, gateOn, skipFile, skipFresh, landedSinceSkip, skipConsumed, headMoved, work, index }, step) => {
+  const shown = (value) => {
+    if (Array.isArray(value)) return `{${value.join(', ')}}`;
+    if (value && typeof value === 'object') return `{${Object.entries(value).map(([file, version]) => `${file}:${version}`).join(', ')}}`;
+    return String(value);
+  };
+  trace.forEach(({ cmd, lastCmd, lastDecision, gateOn, skipFile, skipFresh, landedSinceSkip, skipConsumed, reviewed, work, index, head, reviewHead }, step) => {
     if (step === 0) return;
-    const name = cmd?.name ?? 'step';
+    const name = cmd?.name ?? lastCmd ?? 'step';
     const text = {
       gateOn: 'gate --on',
       gateOff: 'gate --off',
@@ -47,8 +56,6 @@ export function describeTrace(trace, invariant) {
       stageAll: 'git add -A',
       stagePartial: 'git add of some paths',
       stageBase: 'unstage back to HEAD',
-      checkoutAway: 'checkout another branch',
-      checkoutBack: 'checkout back',
       checkPlain: 'git commit (index)',
       checkAll: 'git commit -a',
       partialAddCommit: 'git add of some paths && git commit',
@@ -59,10 +66,12 @@ export function describeTrace(trace, invariant) {
       decline: 'decline the commit prompt',
       land: 'the commit lands',
       reset: 'git reset moves HEAD back',
+      idle: 'idle',
     }[name] ?? name;
     const skip = !skipFile ? 'no skip' : !skipFresh ? 'stale skip file' : landedSinceSkip || skipConsumed ? 'skip file still present after a commit landed' : 'skip pending';
-    const head = headMoved ? 'HEAD moved' : 'HEAD at the review';
-    steps.push(`${step}. ${text}. Now gate ${gateOn ? 'on' : 'off'}, ${skip}, ${head}, work ${shown(work)}, index ${shown(index)}, last ${lastDecision}.`);
+    const moved = reviewed && JSON.stringify(head) !== JSON.stringify(reviewHead);
+    const headText = moved ? 'HEAD moved' : 'HEAD at the review';
+    steps.push(`${step}. ${text}. Now gate ${gateOn ? 'on' : 'off'}, ${skip}, ${headText}, work ${shown(work)}, index ${shown(index)}, last ${lastDecision}.`);
   });
   return [...steps, `Broken: ${BROKEN[invariant]?.() ?? invariant}`];
 }
@@ -138,15 +147,25 @@ async function main() {
 
   let results;
   try {
-    results = await Promise.all(invariants.map(async (invariant) => {
-      const config = path.join(workFolder, `${invariant}.cfg`);
-      writeFileSync(config, `${baseConfig}\n\nINVARIANT ${invariant}\n`);
+    if (!options.invariants.length) {
+      const config = path.join(workFolder, 'CommitGate.cfg');
+      writeFileSync(config, `${baseConfig}\n\n${invariants.map((name) => `INVARIANT ${name}`).join('\n')}\n`);
       const startedAt = Date.now();
-      const workers = Math.max(1, Math.floor(availableParallelism() / invariants.length));
-      let { output } = await runTlc(jar, workFolder, config, workers);
-      if (workers > 1 && /^Error: Invariant \w+ is violated/m.test(output)) ({ output } = await runTlc(jar, workFolder, config, SHORTEST_TRACE_WORKERS));
-      return { invariant, output, seconds: ((Date.now() - startedAt) / 1000).toFixed(1) };
-    }));
+      const workers = Math.max(1, availableParallelism());
+      const { output } = await runTlc(jar, workFolder, config, workers);
+      const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+      results = invariants.map((invariant) => ({ invariant, output, seconds }));
+    } else {
+      results = await Promise.all(invariants.map(async (invariant) => {
+        const config = path.join(workFolder, `${invariant}.cfg`);
+        writeFileSync(config, `${baseConfig}\n\nINVARIANT ${invariant}\n`);
+        const startedAt = Date.now();
+        const workers = Math.max(1, Math.floor(availableParallelism() / invariants.length));
+        let { output } = await runTlc(jar, workFolder, config, workers);
+        if (workers > 1 && /^Error: Invariant \w+ is violated/m.test(output)) ({ output } = await runTlc(jar, workFolder, config, SHORTEST_TRACE_WORKERS));
+        return { invariant, output, seconds: ((Date.now() - startedAt) / 1000).toFixed(1) };
+      }));
+    }
   } finally {
     rmSync(workFolder, { recursive: true, force: true });
   }
@@ -161,6 +180,14 @@ async function main() {
       status = Math.max(status, 1);
       console.log(`FAIL ${invariant} (${seconds} s)`);
       for (const line of describeTrace(parseTrace(output), invariant)) console.log(`  ${line}`);
+    } else if (violated) {
+      status = Math.max(status, 1);
+      if (invariant === violated) {
+        console.log(`FAIL ${invariant} (${seconds} s)`);
+        for (const line of describeTrace(parseTrace(output), invariant)) console.log(`  ${line}`);
+      } else {
+        console.log(`PASS ${invariant} (${size}, ${seconds} s)`);
+      }
     } else {
       status = 2;
       console.log(`ERROR ${invariant}: TLC did not finish the check (modeling error or tool problem). TLC output:`);
