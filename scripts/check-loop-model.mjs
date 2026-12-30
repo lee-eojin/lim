@@ -23,6 +23,7 @@ const BROKEN = {
   StopWaitingStopHasProof: (stop, ids) => `stopWaiting stopped the loop as ${stop} while ${ids} had no regression test or no-test reason.`,
   GateNeedsProof: (stop, ids) => `the commit gate lets a commit through (allow, or ask to confirm) while ${ids} has no regression test or no-test reason.`,
   KeptNeverReoffered: (stop, ids, reoffered) => `a finding kept as ${reoffered} was offered again (open or deferred with no decision).`,
+  EndedCheckReoffered: (stop, ids, reoffered, silent) => `a check keep that ended was treated as kept again (${silent}).`,
 };
 
 export function readConfig(text) {
@@ -179,6 +180,13 @@ function unprovenSlots(loop) {
     finding.where === 'resolved' && finding.kind === 'reviewer' && finding.regression === 'none' ? [index + 1] : []));
 }
 
+function silentlyKeptSlots(loop, ledger = []) {
+  const ended = new Set(loop.endedChecks ?? []);
+  const keptChecks = new Set(ledger.filter(([, kind]) => kind === 'check').map(([slot]) => slot));
+  return findingsOf(loop).flatMap((finding, index) => (
+    ended.has(index + 1) && keptChecks.has(index + 1) ? [index + 1] : []));
+}
+
 function reofferedSlots(loop, ledger = []) {
   const notKept = new Set(loop.notKept ?? []);
   const ledgerKept = ledger.filter(([slot, kind]) => kind !== 'reviewer' || !notKept.has(slot)).map(([slot]) => slot);
@@ -263,7 +271,8 @@ export function describeTrace(trace, invariant) {
   const last = trace.at(-1).loop;
   const unproven = named(unprovenSlots(last));
   const reoffered = named(reofferedSlots(last, trace.at(-1).ledger ?? []));
-  return [...steps, `Broken: ${BROKEN[invariant]?.(last.stopReason, unproven, reoffered) ?? invariant}`];
+  const silent = named(silentlyKeptSlots(last, trace.at(-1).ledger ?? []));
+  return [...steps, `Broken: ${BROKEN[invariant]?.(last.stopReason, unproven, reoffered, silent) ?? invariant}`];
 }
 
 function sha256(file) {
@@ -342,7 +351,8 @@ async function main() {
   try {
     results = await Promise.all(invariants.map(async (invariant) => {
       const config = path.join(workFolder, `${invariant}.cfg`);
-      writeFileSync(config, `${baseConfig}\n\nINVARIANT RoundMatchesCounts\nINVARIANT ${invariant}\n`);
+      const viewConfig = invariant === 'EndedCheckReoffered' ? baseConfig.replace(/^VIEW View$/m, 'VIEW FullView') : baseConfig;
+      writeFileSync(config, `${viewConfig}\n\nINVARIANT RoundMatchesCounts\nINVARIANT ${invariant}\n`);
       const startedAt = Date.now();
       const workers = Math.max(1, Math.floor(availableParallelism() / invariants.length));
       let { output } = await runTlc(jar, workFolder, config, workers);
