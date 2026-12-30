@@ -329,38 +329,55 @@ function readOptions(args) {
   return options;
 }
 
-async function main() {
-  const options = readOptions(process.argv.slice(2));
-  const configText = readFileSync(path.join(modelFolder, 'ReviewLoop.cfg'), 'utf8');
-  const bounds = readConfig(configText);
-  const unknown = options.invariants.filter((name) => !bounds.invariants.includes(name));
-  if (unknown.length) throw new Error(`no invariant ${unknown.join(', ')} in ReviewLoop.cfg`);
-  const invariants = options.invariants.length ? options.invariants : bounds.invariants;
-  const loopFile = options.loop ?? defaultLoop;
-  const { decideNext } = await import(pathToFileURL(loopFile).href);
-  if (typeof decideNext !== 'function') throw new Error(`${loopFile} does not export decideNext`);
-
-  const jar = await ensureJar();
+async function runInvariants({ jar, decideNext, configText, bounds, invariants, workers }) {
   const workFolder = mkdtempSync(path.join(tmpdir(), 'loop-model-'));
   copyFileSync(path.join(modelFolder, 'ReviewLoop.tla'), path.join(workFolder, 'ReviewLoop.tla'));
   writeFileSync(path.join(workFolder, 'DecideNextTable.tla'), decideNextModule(decideNext, bounds));
   const baseConfig = configText.replace(/^INVARIANT\s+\w+\s*$/gm, '').trimEnd();
-  console.log(`decideNext from ${shown(loopFile)}; ${bounds.slots} findings, max ${bounds.maxRounds} rounds, rounds up to ${bounds.roundLimit}`);
-
-  let results;
   try {
-    results = await Promise.all(invariants.map(async (invariant) => {
+    return await Promise.all(invariants.map(async (invariant) => {
       const config = path.join(workFolder, `${invariant}.cfg`);
-      const viewConfig = invariant === 'EndedCheckReoffered' ? baseConfig.replace(/^VIEW View$/m, 'VIEW FullView') : baseConfig;
-      writeFileSync(config, `${viewConfig}\n\nINVARIANT RoundMatchesCounts\nINVARIANT ${invariant}\n`);
+      writeFileSync(config, `${baseConfig}\n\nINVARIANT RoundMatchesCounts\nINVARIANT ${invariant}\n`);
       const startedAt = Date.now();
-      const workers = Math.max(1, Math.floor(availableParallelism() / invariants.length));
       let { output } = await runTlc(jar, workFolder, config, workers);
       if (workers > 1 && /^Error: Invariant \w+ is violated/m.test(output)) ({ output } = await runTlc(jar, workFolder, config, SHORTEST_TRACE_WORKERS));
       return { invariant, output, seconds: ((Date.now() - startedAt) / 1000).toFixed(1) };
     }));
   } finally {
     rmSync(workFolder, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const options = readOptions(process.argv.slice(2));
+  const configText = readFileSync(path.join(modelFolder, 'ReviewLoop.cfg'), 'utf8');
+  const endedText = readFileSync(path.join(modelFolder, 'ReviewLoopEndedCheck.cfg'), 'utf8');
+  const bounds = readConfig(configText);
+  const endedBounds = readConfig(endedText);
+  const known = [...bounds.invariants, ...endedBounds.invariants];
+  const unknown = options.invariants.filter((name) => !known.includes(name));
+  if (unknown.length) throw new Error(`no invariant ${unknown.join(', ')} in ReviewLoop.cfg or ReviewLoopEndedCheck.cfg`);
+  const invariants = options.invariants.length ? options.invariants : known;
+  const mainInvariants = invariants.filter((name) => bounds.invariants.includes(name));
+  const endedInvariants = invariants.filter((name) => endedBounds.invariants.includes(name));
+  const loopFile = options.loop ?? defaultLoop;
+  const { decideNext } = await import(pathToFileURL(loopFile).href);
+  if (typeof decideNext !== 'function') throw new Error(`${loopFile} does not export decideNext`);
+
+  const jar = await ensureJar();
+  console.log(`decideNext from ${shown(loopFile)}; ${bounds.slots} findings, max ${bounds.maxRounds} rounds, rounds up to ${bounds.roundLimit}`);
+
+  const results = [];
+  if (mainInvariants.length) {
+    const workers = Math.max(1, Math.floor(availableParallelism() / mainInvariants.length));
+    results.push(...await runInvariants({ jar, decideNext, configText, bounds, invariants: mainInvariants, workers }));
+  }
+  if (endedInvariants.length) {
+    console.log(`EndedCheckReoffered uses ${endedBounds.slots} finding, max ${endedBounds.maxRounds} rounds, rounds up to ${endedBounds.roundLimit}`);
+    const workers = Math.max(1, availableParallelism());
+    results.push(...await runInvariants({
+      jar, decideNext, configText: endedText, bounds: endedBounds, invariants: endedInvariants, workers,
+    }));
   }
   let status = 0;
   for (const { invariant, output, seconds } of results) {

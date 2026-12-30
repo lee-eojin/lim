@@ -57,7 +57,14 @@ test('a TLC counterexample reads as the loop commands that produce it', () => {
 
 test('ReviewLoop.cfg names the bounds and the invariants the script checks', () => {
   const config = readConfig(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoop.cfg'), 'utf8'));
-  assert.deepEqual(config.invariants, ['DecideNextStopHasProof', 'StopIfProvenStopHasProof', 'StopWaitingStopHasProof', 'GateNeedsProof', 'KeptNeverReoffered', 'EndedCheckReoffered']);
+  assert.deepEqual(config.invariants, ['DecideNextStopHasProof', 'StopIfProvenStopHasProof', 'StopWaitingStopHasProof', 'GateNeedsProof', 'KeptNeverReoffered']);
+});
+
+test('ReviewLoopEndedCheck.cfg checks EndedCheckReoffered on one finding and two runs', () => {
+  const config = readConfig(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'));
+  assert.deepEqual(config, { slots: 1, maxRounds: 2, roundLimit: 2, invariants: ['EndedCheckReoffered'] });
+  assert.match(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'), /^VIEW FullView$/m);
+  assert.match(readFileSync(path.join(root, 'scripts', 'loop-model', 'ReviewLoopEndedCheck.cfg'), 'utf8'), /^\s*MaxRuns = 2\s*$/m);
 });
 
 function beforeFix200() {
