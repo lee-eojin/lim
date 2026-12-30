@@ -16,7 +16,6 @@ const removeOwnFolders = [
   'scripts/check-comments.test.mjs',
   'scripts/check-evidence-report.test.mjs',
   'scripts/check-gate-model-sync.test.mjs',
-  'scripts/check-gate-model.test.mjs',
   'scripts/check-i18n.test.mjs',
   'scripts/check-loop-model-sync.test.mjs',
   'scripts/check-loop-model.test.mjs',

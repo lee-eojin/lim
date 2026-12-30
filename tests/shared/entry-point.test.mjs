@@ -13,6 +13,7 @@ const missingRoot = path.join(tmpdir(), 'lim-entry-point-no-such-root');
 
 const guarded = [
   ['check-comments.mjs', [missingRoot], 2, /No \.mjs files in scope/],
+  ['check-gate-model-mutations.mjs', ['--list'], 0, /SkipOnceConsumedOnceACommitLands/],
   ['check-gate-model.mjs', ['--nonsense'], 2, /unknown argument --nonsense/],
   ['check-i18n.mjs', [missingRoot], 1, /ENOENT/],
   ['check-loop-model.mjs', ['--nonsense'], 2, /unknown argument --nonsense/],

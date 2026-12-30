@@ -17,6 +17,11 @@ const BROKEN = {
   HeadMoveDeniesReuse: () => 'HEAD moved past the review, and reviewVerdict still reused that review.',
   UnreviewedFileDenies: () => 'a file that was not in the review changed, and reviewVerdict did not deny the commit.',
   PartialStageAsks: () => 'a git add of some paths left the staged tree short of the review, and reviewVerdict did not ask.',
+  StagedMismatchDenies: () => 'a commit whose staged tree differs from the review was allowed or asked when it must deny.',
+  NoVerifyKeepsDeny: () => 'commitVerdict turned a deny into ask because the commit skipped git hooks.',
+  SkipCoversOnlyFirstCommit: () => 'one skip covered a second commit in the same command.',
+  GateOffClearsSkip: () => 'gate --off left skip-once pending.',
+  SkipHonorsGateOff: () => 'a skip asked before gate --off was still pending after the gate was turned off or on.',
   GateOffIgnoresCommit: () => 'the commit gate was off, and the gate still judged the commit.',
 };
 
@@ -28,16 +33,17 @@ export function readConfig(text) {
 
 export function describeTrace(trace, invariant) {
   const steps = [];
-  trace.forEach(({ cmd, lastDecision, gateOn, skipFile, landedSinceSkip, headMoved, work, staged }, index) => {
-    if (index === 0) return;
+  const shown = (value) => Array.isArray(value) ? `{${value.join(', ')}}` : String(value);
+  trace.forEach(({ cmd, lastDecision, gateOn, skipFile, skipFresh, landedSinceSkip, skipConsumed, headMoved, work, index }, step) => {
+    if (step === 0) return;
     const name = cmd?.name ?? 'step';
     const text = {
       gateOn: 'gate --on',
       gateOff: 'gate --off',
       skipOnce: 'gate --skip-once',
       review: 'a finished review of the working tree',
-      editUnreviewed: 'edit a file that the review did not include',
-      editReviewed: 'edit a file that the review included',
+      editA: 'edit src/a.js',
+      editB: 'edit src/b.js',
       stageAll: 'git add -A',
       stagePartial: 'git add of some paths',
       stageBase: 'unstage back to HEAD',
@@ -48,14 +54,15 @@ export function describeTrace(trace, invariant) {
       partialAddCommit: 'git add of some paths && git commit',
       addAllCommit: 'git add -A && git commit',
       noVerifyCommit: 'git commit --no-verify',
+      noVerifyAll: 'git commit -a --no-verify',
       twoCommits: 'git commit && git commit',
       decline: 'decline the commit prompt',
       land: 'the commit lands',
       reset: 'git reset moves HEAD back',
     }[name] ?? name;
-    const skip = skipFile ? (landedSinceSkip ? 'skip file still present after a commit landed' : 'skip pending') : 'no skip';
+    const skip = !skipFile ? 'no skip' : !skipFresh ? 'stale skip file' : landedSinceSkip || skipConsumed ? 'skip file still present after a commit landed' : 'skip pending';
     const head = headMoved ? 'HEAD moved' : 'HEAD at the review';
-    steps.push(`${index}. ${text}. Now gate ${gateOn ? 'on' : 'off'}, ${skip}, ${head}, work ${work}, staged ${staged}, last ${lastDecision}.`);
+    steps.push(`${step}. ${text}. Now gate ${gateOn ? 'on' : 'off'}, ${skip}, ${head}, work ${shown(work)}, index ${shown(index)}, last ${lastDecision}.`);
   });
   return [...steps, `Broken: ${BROKEN[invariant]?.() ?? invariant}`];
 }

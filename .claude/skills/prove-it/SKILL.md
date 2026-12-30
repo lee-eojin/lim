@@ -23,7 +23,7 @@ node scripts/sync-counts.mjs --check
 
 When a change touches `loop.mjs` or the loop model, also run `node scripts/check-loop-model.mjs` and `node scripts/check-loop-model-sync.mjs`. The sync check fails when a function the model covers changed after the sync blob in `.claude/skills/check-loop-model/SKILL.md`.
 
-When a change touches `pendingSkip`, `commitLandedSince`, `reviewVerdict`, `commitVerdict`, `gate`, or the gate model, also run `node scripts/check-gate-model.mjs` and `node scripts/check-gate-model-sync.mjs`.
+When a change touches `pendingSkip`, `commitLandedSince`, `reviewVerdict`, `commitVerdict`, `gate`, `gateVerdicts`, `readGate`, `gateDecision`, `commitsIndex`, or the gate model, also run `node scripts/check-gate-model.mjs`, `node scripts/check-gate-model-mutations.mjs`, and `node scripts/check-gate-model-sync.mjs`.
 
 ## Evidence contract
 

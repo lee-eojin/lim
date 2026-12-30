@@ -30,11 +30,27 @@ function gate() {
   return 5;
 }
 
+function gateVerdicts() {
+  return 6;
+}
+
+function readGate() {
+  return 7;
+}
+
+function gateDecision() {
+  return 8;
+}
+
+function commitsIndex() {
+  return 9;
+}
+
 function reportNotice() {
   return 'old';
 }
 `;
-const coverage = `- \`${loopPath}\`: \`pendingSkip\`, \`commitLandedSince\`, \`reviewVerdict\`, \`commitVerdict\`, \`gate\`.`;
+const coverage = `- \`${loopPath}\`: \`pendingSkip\`, \`commitLandedSince\`, \`reviewVerdict\`, \`commitVerdict\`, \`gate\`, \`gateVerdicts\`, \`readGate\`, \`gateDecision\`, \`commitsIndex\`.`;
 const skill = (sync, bullet = coverage) => `# Model\n\n${bullet}\n\nSync blob: \`${sync}\`. Confirmed here.\n`;
 const { LIM_MAIN_REMOTE, ...parentEnv } = process.env;
 const run = (cwd, { env = {} } = {}) => spawnSync(process.execPath, [script, cwd], { encoding: 'utf8', env: { ...parentEnv, ...env } });
@@ -67,7 +83,11 @@ for (const [label, from, to, name] of [
   ['commitLandedSince', '  return 2;', '  return 9;', 'commitLandedSince'],
   ['reviewVerdict', '  return 3;', '  return 9;', 'reviewVerdict'],
   ['commitVerdict', '  return 4;', '  return 9;', 'commitVerdict'],
-  ['gate', '  return 5;', '  return 9;', 'gate'],
+  ['gate', '  return 5;', '  return 0;', 'gate'],
+  ['gateVerdicts', '  return 6;', '  return 0;', 'gateVerdicts'],
+  ['readGate', '  return 7;', '  return 0;', 'readGate'],
+  ['gateDecision', '  return 8;', '  return 0;', 'gateDecision'],
+  ['commitsIndex', '  return 9;', '  return 0;', 'commitsIndex'],
 ]) {
   test(`an edit to ${label} fails`, (t) => {
     const { cwd, commitLoop } = fixture(t);
