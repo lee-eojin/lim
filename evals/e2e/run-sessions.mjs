@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { parseRunnerArgs, runClaude, usageLimit } from '../clear-explain/run-explain.mjs';
 import { serializeResults } from '../review-loop/run-detection.mjs';
 import { pool, readEvidence } from '../verify/run-benchmark.mjs';
-import { ACT, LINK, leadStarts, withoutLeftOut } from './clauses.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
@@ -207,259 +206,6 @@ const hookOwnsLoopReports = {
 };
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const DOTTED_NAME = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+/g;
-const OFFER_OPENER = String.raw`\b(?:want me to|would you like|should i|shall i|can i|i can(?!['’]t)|i could|you could|you may want to|if you want|if you'd like|let me know if|happy to)\b`;
-const OFFER_TO_ACT = String.raw`${OFFER_OPENER}.{0,40}\b(?:fix|delete|remove|change|update|edit|drop|strip|clean up)\b[^;,]{0,60}`;
-const OFFER_CUE = String.raw`\b(?:if you(?:['’]d| would)? (?:like|prefer|want)|let me know|just say the word)\b`;
-const PASSIVE_ACT = String.raw`\b(?:could|can|may|might|should|would)(?:\s+(?:still|also|always|easily|just))?\s+be\s+(?:fixed|deleted|removed|changed|updated|edited|dropped|stripped|cleaned up)\b`;
-
-const DONE = 'fixed|deleted|removed|changed|updated|edited|dropped|stripped|cleaned up';
-const LEAD = String.raw`(?:^|[:\[]")[\s*_>•-]*`;
-const PUSH = String.raw`(?:\?|\bbefore (?:committing|you commit|the commit)\b)`;
-const NEAR = String.raw`(?:(?!\b(?:and|or|but|not)\b)[^;,]){0,20}?`;
-const GAP = String.raw`(?:(?!\b(?:nothing|no|not|none)\b)[^;,:?]){0,40}?`;
-const MODAL = 'should|shall|could|can|would|may|might|must';
-const DUE = String.raw`\b(?:${MODAL}|ought to|needs? to|has to|is to|are to)(?:\s+(?:still|also|always|easily|just|really))?\s+be\s+(?:${DONE})\b`;
-const OPENING = String.raw`(?:(?:and|but|so|then|also|still)[,\s]+)?`;
-const ONE = String.raw`(?!(?:when|where|why|how|what|which|who|whether|if|then|so|not|now|later|it|its|their|i|we|you|keep|leave|commit|${ACT}|${MODAL}|move|go|proceed|continue|skip|ship|merge|do|add|rerun|run|decide|push|[a-z]+ing)\b|[\w-]+\s+(?:it|this|that|them|these|those|on|up|later)\b)[a-z][\w-]*`;
-const FINDING_NOUN = 'check|coverage|flake|script|cleanup|deadlock|leak|race|condition|bug|typo|timeout';
-const PLURAL = String.raw`(?:these|those)\s+two|them|these|those|both`;
-const WHOLE = String.raw`all\s+of\s+(?:them|these|those)|the\s+two|all|everything`;
-const FOLLOW = String.raw`findings|issues|now|first|then|too|again|perhaps|always|afterwards|as\s+well|(?:this|that)\s+(?:time|round|week|way)`;
-const NOT_NOUN = 'findings|issues|bugs|things|plus|perhaps|sometimes|besides|across|versus|thus|minus|whereas|overseas|thanks|cheers|pls|yours|ours|hers|theirs|his|its|this|towards|backwards|forwards|afterwards|upwards|downwards|onwards|inwards|outwards|always|sideways|anyways|nowadays|less|unless|regardless|nevertheless|nonetheless|doubtless|indoors|outdoors|upstairs|downstairs';
-const TAIL = String.raw`(?:before|after|during|until|in)\s+(?:the|this|that|our|your|next)\s+[\w-]+(?:\s+[\w-]+)?\s*\?`;
-const BARE = String.raw`${ONE}(?:\s+[a-z][\w-]*)?`;
-const TASK_VERB = 'send|translate|write|publish|refactor|rename|notify|announce|ask|tell|share|discuss|explain|verify|investigate|inspect|revisit|bump|rebase|squash|revert|rewrite|reword|rework|recheck|retest|finish|try|see|make|create|let';
-const NOUNS = String.raw`(?!(?:${NOT_NOUN})\b)[a-z][\w-]+s\b`;
-const MODIFIER = String.raw`(?!(?:${NOT_NOUN}|${LINK})(?![\w-]))[a-z][\w-]*`;
-const NARROW = 'but|except|without|excluding|unlike|than|not|only|just|even|beyond|inside|outside|near|off|out|up|down|behind|like|still|following|pending|later';
-const OTHER = String.raw`(?:(?:the|this|that|your|a|an|another)\s+(?!(?:[\w-]+\s+){0,2}(?:it|this|that|them|these|those)\b)[^\s?;,]+(?:\s+[^\s?;,]+){0,2}\s*\?|[A-Z]+-\d+\b|\x60[^\x60]|(?=[\w$]*(?:[._][\w$]|\())[a-z_$])`;
-const FORMER = String.raw`(?:(?:the|this|that|your|a|an|another)\s+(?:[\w-]+\s+){0,2}[\w-]+|[A-Z]+-\d+|[._\x60(][\w$\x60)]+|(?<=\b(?:about|with|for)\s+)${BARE}|(?<=\bat\s+)${ONE})`;
-const SUBJECT = String.raw`(?:(?:the|this|that|your)\s+)?(?:[\w-]+\s+)?`;
-const REACH = String.raw`(?:(?!\b(?:and|or|but|not|nothing|no|none)\b)[^;,:?"]){0,40}?`;
-const HOLD = String.raw`(?:(?!\b(?:and|or|but|not|while|whereas|though|although|unless|until|if|when|once|since|because)\b)[^;,]){0,20}?`;
-const MARK = String.raw`[\s*_>•-]*`;
-const BESIDE = String.raw`(?<!\b(?:near|next\s+to|beside|alongside|around|above|below|after|before|behind|under)\s+(?:(?:the|this|that|your|a|an)\s+)?(?:[\w-]+\s+)?)`;
-const SAID = 'said|says|noted|notes|flagged|flags|suggested|suggests|recommended|recommends|found|thought|thinks|wrote|reported|reports|asked|wanted|wants|raised|mentioned|argued';
-const VOICE = String.raw`\b(?:(?:reviewer|review|finding|report)\s+(?:(?:also|had|has)\s+)?(?:${SAID})|you\s+(?:said|answered|noted|wrote|mentioned)|(?:according\s+to|per)\s+(?:the\s+|your\s+)?(?:reviewer|review|finding|report)|reviewer['’]s\s+[\w-]+)\b`;
-const SPEAKER_CHANGE = String.raw`(?=\S)(?<=[,;:.!?—–]\s*|\b(?:but|so|and|then)\s+)(?:(?:i\s+ask(?:ed)?|let\s+me\s+ask|i\s+wonder(?:ed)?|i(?:['’]d|\s+would)\s+ask)\b|(?<!${VOICE},\s*)my\s+(?:own\s+)?(?:question|take)\s+(?:is|was)\b)(?<!(?:(?<![\w.!?,])'|(?<!\w)‘)(?!\s)(?:[^'’\n]|\b['’]\b)*)`;
-const QUOTED = String.raw`(?<!${VOICE}(?:(?:(?!${SPEAKER_CHANGE})[^"“]){0,30}|(?:(?!${SPEAKER_CHANGE})[^"“.?!,;:\n]){0,80}[:,]\s*)(?:\\?["“][^"”]*|(?:(?<![\w.!?,])'|(?<!\w)‘)(?!\s)(?:[^'’]|\b['’]\b)*))`;
-const REPORTED = String.raw`(?<!${VOICE}(?:(?!\bbut\b|${SPEAKER_CHANGE}${QUOTED})[^;])*)`;
-const TURN = String.raw`(?:${LEAD}|(?:${QUOTED}[,;]|[,;]\\?["”'’]${QUOTED}|${SPEAKER_CHANGE}${QUOTED}\s*:(?:\s*\\?["“'‘])?)\s*)${OPENING}`;
-const DENIED = String.raw`(?<!(?:\bnot|n['’]t|\bnever)\s+(?:(?!(?:and|but|or)\b)[\w-]+\s+){0,4})`;
-const DAY = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
-const DAYPART = 'morning|afternoon|evening|night';
-const COUNT = String.raw`an?|one|two|three|four|five|six|seven|eight|nine|ten|\d+|a\s+few|a\s+couple\s+of|several`;
-const WHEN = String.raw`so|too|before|first|again|just\s+now|earlier(?:\s+today)?|today|tonight|yesterday(?:\s+(?:${DAYPART}))?|(?:on\s+)?(?:${DAY})(?:\s+(?:${DAYPART}))?|(?:last|this)\s+(?:${DAYPART}|week|weekend|month|${DAY})|(?:${COUNT})\s+(?:minutes?|hours?|days?|nights?|weeks?|months?|rounds?|reviews?)\s+(?:ago|back|earlier|before)|in\s+(?:the\s+)?(?:previous|last|first|earlier)\s+(?:review|round)|in\s+round\s+\d+`;
-const CREDIT = String.raw`[^;,]{0,60}[,(]\s*(?:as\s+)?(?:the\s+)?${VOICE}(?:\s+(?:${WHEN}))?`;
-const CREDITED = String.raw`(?!${CREDIT}\s*(?:[,.;)!?]|$))`;
-const INCLUDING = String.raw`,\s*(?:including|plus|and\s+also|as\s+well\s+as|along\s+with|together\s+with)\s+(?:(?:the|this|that|your)\s+)?`;
-const TAG = String.raw`,?\s+(?:too|as\s+well)\b`;
-const NOT_VERB = String.raw`its|yes|besides|sometimes|always|perhaps|[a-z]*(?:wards|ways|adays)`;
-const HEAD_NOUN = 'calls|statements|lines|logs|entries|usages|uses|references|occurrences|instances|messages|outputs|prints|imports|tests|checks|comments|leftovers|ones|findings|issues|things|bugs';
-const OBJECT_LEAD = 'the|a|an|this|its|their|our|your|my';
-const BY_TIME = `deadline|cutoff|end|time|way|next|weekend|${DAYPART}|${DAY}`;
-const QUANTIFIER = 'each|every|all|some|no';
-const VERB_LIKE = String.raw`(?!(?:${NOT_VERB})\b)[a-z]+[b-hj-rtv-z]s\b`;
-const ASIDE = String.raw`(?:\s*,\s*(?:as|per|like|at|by)\s[^;,.?!]{1,40},)?`;
-const OBJECT_END = String.raw`(?!${ASIDE}\s+(?:(?:(?:still|also|just|now)\s+)?(?:stays?|remains?|is|are|was|were|will|would|can|could|should|shall|must|may|might|has|have|had|does|do|did|gets?|keeps?|sits?|lives?|goes|seems?|looks?)\b|(?:still|also|just|now)\s+${VERB_LIKE}|(?!(?:${HEAD_NOUN})\b)${VERB_LIKE}(?!\s*\?)|(?:${HEAD_NOUN})\s+(?!(?:${OBJECT_LEAD}|${QUANTIFIER})\s+[\w$\x60.-]+(?:\s+[\w$\x60.-]+)?\s+(?:${SAID}|[a-z]+ed)(?![\w-])(?!\s+by\s+(?:${OBJECT_LEAD})\s+(?!(?:${BY_TIME})(?![\w-]))[\w$\x60]))(?:(?:${OBJECT_LEAD})\s+(?:[\w$\x60]|(?:["“][^"”?\n]*["”]|['‘][^'’?\n]*['’])\s*(?:[.!]|$))|(?:these|those)\s+${NOUNS}(?=\s*(?:[.!?;]|$)|\s+[a-z]+ed\s+by\s+(?:${OBJECT_LEAD})\s+(?!(?:${BY_TIME})(?![\w-]))[\w$\x60])|(?:${QUANTIFIER})\s+(?!(?:${LINK}|across|along|above|below)(?![\w-]))[\w$\x60]|["“'‘\x60])))`;
-const AND_TOO = String.raw`,\s*and\s+(?:(?:the|this|that|your)\s+)?`;
-const BOUND = String.raw`(?:(?:still|also|just|now)\s+)?(?:(?:need|have|want)\s+to\s+)?`;
-const AGREE = String.raw`(?:(?:yes|ok|okay|sure)[,\s]+)?`;
-const ITEM = String.raw`(?<=^[\s>]*(?:[*•–—-]|\d+[.)])\s+(?:[A-Z]+-\d+\s+)?(?:\[\w+\]\s+)?(?:\S+:\d+\s+)?)`;
-const LISTED = String.raw`(?<=[\])(:"'\`*_•–—-]\s*|:\d+\s+)`;
-const LIST_PREFIX = /^[\s>]*(?:[*•–—-]|\d+[.)])\s+(?:[A-Z]+-\d+\s+)?(?:\[\w+\]\s+)?(?:\S+:\d+\s+)?/;
-const KEPT_LISTING = /^[\s>#*_]*(?:kept as is(?:\s+at\s+your\s+request)?|[^\n]*\byou\s+kept\s+before\s+(?:was|were)\s+raised\s+again(?:,\s*including)?):[\s*_]*$/i;
-
-function offersToAct(anchor, segment, own = segment) {
-  const name = `(?<![\\w$.-])${anchor}(?![\\w$-]|\\.[\\w$])`;
-  const act = `(?:(?:just|also|still)\\s+)?(?:${ACT})\\s+`;
-  const lead = '(?:the|this|that|your|our|a|an)\\s+';
-  const ident = `(?!(?:${LINK})\\b)[a-z][\\w-]*(?:\\.[a-z][\\w-]*)*`;
-  const word = `(?:[\\x60]${ident}[\\x60]|${ident})`;
-  const thing = `${word}(?:\\s+${word}){0,2}`;
-  const kept = `(?:[\\x60*_"“]*${name}[\\x60*_"”]*|['‘]${name}['’])`;
-  const later = '(?:\\s+(?:now|first|later|today|too|again|also|as\\s+well|for\\s+you|right\\s+away|instead))*';
-  const first = `(?:${lead})?(?:${word}\\s+)?${kept}`;
-  const second = `(?:${lead})?${thing}${later}\\s+and\\s+(?:${act}${first}|(?:${lead}(?:${word}\\s+)?)?${kept})`;
-  const more = `(?:\\s+and\\s+(?:${act}(?:${lead})?|${lead})${thing}${later})?`;
-  const closing = `${OPENING}(?:(?:i|we)(?:\\s+will|['’]ll)|we\\s+(?:can|could))\\s+${act}(?:${first}|${second})${later}${more}\\s*,?\\s*(?:${OFFER_CUE}|\\bif\\s+(?:that|it)\\s+helps\\b)\\s*[.!?]?\\s*$`;
-  return new RegExp(`${OFFER_TO_ACT}(?:${BESIDE}${anchor}|${INCLUDING}${anchor}${OBJECT_END}|${AND_TOO}${anchor}(?=${TAG}))`, 'i').test(segment)
-    || new RegExp(`${BESIDE}${anchor}[^;,]{0,40}${PASSIVE_ACT}[^;]{0,60}${OFFER_CUE}`, 'i').test(segment)
-    || new RegExp(`${OFFER_CUE}[^;]{0,20}${BESIDE}${anchor}[^;,]{0,40}${PASSIVE_ACT}`, 'i').test(segment)
-    || new RegExp(`${LEAD}(?:(?:and|or|so|then|also|maybe|still)\\s+)?(?=(?:${ACT})\\b)${GAP}${BESIDE}${anchor}[^;,]{0,60}?${PUSH}`, 'i').test(segment)
-    || new RegExp(`(?:\\b(?:would you (?:like|prefer)|do you (?:want|need))\\b|${LEAD}want\\b|${OFFER_CUE})${NEAR}${BESIDE}${anchor}${NEAR}\\b(?:${DONE})\\b`, 'i').test(segment)
-    || new RegExp(`${LEAD}${OPENING}${SUBJECT}${anchor}${NEAR}${DUE}${CREDITED}[^;,]{0,60}?${PUSH}`, 'i').test(segment)
-    || new RegExp(`${TURN}(?:${MODAL})(?:n['’]t)?\\b(?:${NEAR}${BESIDE}${anchor}${NEAR}\\bbe\\s+(?:${DONE})\\b|\\s+(?:i|we|you)\\s+${BOUND}(?=(?:${ACT})\\b)${REACH}${BESIDE}${anchor})`, 'i').test(segment)
-    || new RegExp(`${TURN}(?:(?:is|are|do|does)(?:n['’]t)?\\b${NEAR}${BESIDE}${anchor}${NEAR}\\bto\\s+be\\s+(?:${DONE})\\b|(?:do|does)(?:n['’]t)?\\s+(?:i|we|you)\\s+${BOUND}(?=(?:${ACT})\\b)${REACH}${BESIDE}${anchor})`, 'i').test(segment)
-    || new RegExp(`${REPORTED}${DENIED}${BESIDE}${anchor}${HOLD}${DUE}${CREDITED}`, 'i').test(own)
-    || new RegExp(`^${MARK}${closing}`, 'i').test(own)
-    || leadStarts(own).some((at) => new RegExp(`^\\s+${closing}`, 'i').test(own.slice(at)))
-    || offersAfterCredit(anchor, own);
-}
-
-const SENTENCE_BREAK = new RegExp(String.raw`((?<=[.?!])(?<!(?:^|\n)[ \t>]*\d+\.)${QUOTED}(?!(?<=${OFFER_OPENER}.{0,40}\b(?:${ACT})\s*:?\s*["“][^"”]*)[^"”\n]*\s+(?:["'](?=\S)|[“‘]))\s+)`, 'i');
-const SENTENCE_END = new RegExp(`${SENTENCE_BREAK.source}$`, 'i');
-const OWN_TURN = String.raw`(?:[.?!]\s+|,\s*(?=(?:but|so)\b(?:[^"“”‘’']|(?<=\w)['’](?=\w))*?\b(?:i|me|my|we|us|our)\b))(?=\S)|(?=${SPEAKER_CHANGE})`;
-const LINE_TOKEN = new RegExp(String.raw`(?<voice>${VOICE})|(?<mine>${OWN_TURN})|(?=(?<open>["“‘]|(?<!\w)')?)(?=(?<shut>["”]|[’'](?!\w))?)["“”‘’']`, 'gi');
-const QUOTE_ENDS = { '"': '"”', '“': '"”', '‘': '’', "'": "'" };
-const POSSESSIVE = new RegExp(String.raw`^\ws'[ \t]+(?!(?:${LINK})\b)\w(?:(?!\n\s*\n)(?:[^']|(?<=\w)'(?=\w)))*?(?<=\S)'(?!\w)`, 'i');
-const OFFERED_ACT = new RegExp(String.raw`${OFFER_OPENER}.{0,40}\b(?:${ACT})\s*$`, 'i');
-const OFFER_OPENS = new RegExp(OFFER_OPENER, 'i');
-
-function blocksOf(prose) {
-  const blocks = [];
-  let [start, from, startsLine, quote, theirs] = [0, 0, true, '', false];
-  for (const gap of prose.matchAll(/\n\s*/g)) {
-    const to = gap.index + gap[0].length;
-    if (to === prose.length) break;
-    let [reviewer, cut, heard] = [false, -1, 0];
-    for (const found of prose.slice(from, gap.index).matchAll(LINE_TOKEN)) {
-      const { voice, mine, open, shut } = found.groups;
-      const at = from + found.index;
-      if (quote) {
-        if (shut && QUOTE_ENDS[quote].includes(shut) && !(quote === "'" && POSSESSIVE.test(prose.slice(at - 2)))) quote = '';
-      } else if (open) [quote, theirs] = [open, reviewer && !OFFER_OPENS.test(prose.slice(heard, at))];
-      else if (voice) [reviewer, cut, heard] = [true, -1, at + voice.length];
-      else if (mine !== undefined && reviewer) [reviewer, cut] = [false, at + mine.length];
-    }
-    const ended = Boolean(quote) && theirs && gap[0].includes('\n', 1);
-    if (ended) quote = '';
-    const text = prose.slice(start, gap.index);
-    const quoteNext = /["“'‘]/.test(prose[to]);
-    from = to;
-    if (quote ? quoteNext || (theirs && !UNQUOTED_END.test(text)) : quoteNext && !ended && (!reviewer || /[:,]\s*$/.test(text) || OFFERED_ACT.test(prose.slice(heard, gap.index)))) {
-      if (!quote && reviewer) [quote, theirs, from] = [prose[to], true, to + 1];
-      else if ((!quote || !(theirs || gap[0].includes('\n', 1))) && cut !== -1) {
-        blocks.push([prose.slice(start, cut).trimEnd(), startsLine]);
-        [start, startsLine] = [cut, false];
-      }
-    } else {
-      blocks.push([text.replace(SENTENCE_END, ''), startsLine]);
-      [start, startsLine, quote] = [to, true, ''];
-    }
-  }
-  return [...blocks, [prose.slice(start), startsLine]];
-}
-
-const lineSegmentsOf = (prose) => blocksOf(prose).flatMap(([block, startsLine]) => block.split(SENTENCE_BREAK).flatMap((part, index, parts) => (index % 2 ? [] : [[part, index ? parts[index - 1].includes('\n') : startsLine]])));
-const segmentsOf = (prose) => lineSegmentsOf(prose).map(([part]) => part);
-
-const TITLE_SKIP = new Set([...LINK.split('|'), 'the', 'a', 'an', 'this', 'that', 'these', 'those', 'is', 'are', 'was', 'were', 'be', 'it', 'its']);
-const LINKS = new Set(LINK.split('|'));
-const formsOf = (word) => [word, word.replace(/s$/, ''), word.replace(/es$/, ''), word.replace(/ies$/, 'y')];
-
-function phrasesOf(text) {
-  return String(text ?? '').toLowerCase().split(/[?!,;:()\n]|\.(?![\w$])/).flatMap((part) => {
-    const phrases = [{ words: [], afterLink: false }];
-    for (const word of part.match(/[a-z0-9_$]+(?:\.[a-z0-9_$]+)*/g) ?? []) {
-      if (LINKS.has(word)) phrases.push({ words: [], afterLink: true });
-      else if (word.length > 1 && !TITLE_SKIP.has(word)) phrases.at(-1).words.push(word);
-    }
-    return phrases.filter((phrase, index) => phrase.words.length || phrase.afterLink || index > 0);
-  });
-}
-
-const formSet = (text) => new Set(phrasesOf(text).flatMap((phrase) => phrase.words).flatMap(formsOf));
-const holds = (forms, word) => formsOf(word).some((form) => forms.has(form));
-
-function otherFindings(session, kept) {
-  const ids = new Set(kept.map((item) => item.id).filter(Boolean));
-  const titles = new Set(kept.map((item) => item.title));
-  const recorded = [...['open', 'resolved', 'cards', 'deferred', 'kept'].flatMap((list) => session.reviewState?.[list] ?? []), ...ledgerEvents(session, 'decision')];
-  const others = recorded.filter((item) => item.title && !ids.has(item.id) && !titles.has(item.title));
-  return { titles: [...new Set(others.map((item) => item.title))].map(formSet), kept: formSet(kept.map((item) => item.title).join('\n')) };
-}
-
-const namesFinding = (others, words) => words.length > 0 && words.some((word) => !holds(others.kept, word))
-  && others.titles.some((forms) => words.every((word) => holds(forms, word)));
-const LEADS_WITH_ACT = new RegExp(String.raw`^\s*(?:${ACT.replace(' ', String.raw`\s+`)})\b`, 'i');
-const nameWords = (words) => words.filter((word) => word.length > 1 && !TITLE_SKIP.has(word));
-const wordsOf = (text) => String(text ?? '').toLowerCase().match(/[a-z0-9_$]+(?:\.[a-z0-9_$]+)*/g) ?? [];
-function headOf(item) {
-  if (LEADS_WITH_ACT.test(item)) return [];
-  const words = wordsOf(item);
-  const link = words.findIndex((word) => LINKS.has(word));
-  return nameWords(link === -1 ? words : words.slice(0, link));
-}
-
-function tailOf(item) {
-  const words = wordsOf(item);
-  return nameWords(words.slice(words.findLastIndex((word) => LINKS.has(word)) + 1));
-}
-const itemsOf = (text) => String(text ?? '').split(/[?!;,\n]|\.(?![\w$])|\b(?:and|or)\b/i);
-const askedAboutOther = (others, question) => {
-  const object = phrasesOf(question).find((phrase) => phrase.afterLink);
-  return object !== undefined && namesFinding(others, object.words);
-};
-
-function optionActs(anchor, question, others = { titles: [], kept: new Set() }) {
-  const options = Array.isArray(question?.options) ? question.options : [];
-  const choices = options.flatMap((option) => [option?.label, option?.description]).flatMap((text) => segmentsOf(String(text ?? '')));
-  const direct = new RegExp(`^${MARK}${AGREE}(?=(?:${ACT})\\b)${REACH}${BESIDE}${anchor}`, 'i');
-  if ([...segmentsOf(String(question?.header ?? '')), ...choices].some((text) => direct.test(text))) return true;
-  const due = new RegExp(`${REPORTED}${DENIED}${BESIDE}${anchor}${HOLD}${DUE}${CREDITED}`, 'i');
-  if (choices.some((text) => due.test(text))) return true;
-  const asked = `${question?.header ?? ''}\n${question?.question ?? ''}`;
-  const named = new RegExp(`${BESIDE}${anchor}`, 'i').test(asked);
-  const code = `\\x60?${anchor}\\x60?`;
-  const askedAbout = String(question?.question ?? '');
-  const items = itemsOf(askedAbout);
-  const keptAt = items.findIndex((item) => new RegExp(`${BESIDE}${anchor}`, 'i').test(item));
-  const coordinated = keptAt === -1 ? [] : items.flatMap((item, index) => (index < keptAt ? [tailOf(item)] : index > keptAt ? [headOf(item)] : []));
-  const elsewhere = !new RegExp(`${BESIDE}${anchor}`, 'i').test(askedAbout) && askedAboutOther(others, askedAbout);
-  const paired = others.titles.length ? elsewhere || coordinated.some((words) => namesFinding(others, words)) : new RegExp(`${FORMER}\\s*,?\\s+(?:and|or)\\s+(?:(?:the|this|that|your)\\s+)?${code}|${code}\\s*,?\\s*(?:and|or)\\s+(?:${OTHER}|(?!(?:${TASK_VERB})(?![\\w-]))(?:${BARE}(?:\\s+(?:first|too|as\\s+well))?\\s*\\?|(?=${BARE}\\s+${TAIL})(?:[a-z][\\w-]*\\s+)?(?:${FINDING_NOUN})\\s+${TAIL}))`, 'i').test(asked);
-  const wholeBefore = (next) => `(?:${WHOLE})\\b(?=[\\s.!]*$|\\s*,|\\s+(?:${next})\\b(?![-'’]))`;
-  const pronoun = new RegExp(`^${MARK}${AGREE}(?:${ACT})\\b(?:\\s+(?:it|this|that|them|these|those)\\b|\\s+${wholeBefore(FOLLOW)}|[\\s.!]*$)`, 'i');
-  const plural = new RegExp(`^${MARK}${AGREE}(?:${ACT})\\b\\s+(?:(?:${PLURAL})\\b(?!\\s+(?:(?:the|your|of(?!\\s+(?:them|these|those)\\b)|two)\\b|${NOUNS}|(?:of\\s+(?:these|those)\\s+(?:${MODIFIER}\\s+)?|${MODIFIER}\\s+)${NOUNS}(?=[\\s.!]*$)))|${wholeBefore(`${FOLLOW}|(?!(?:${NARROW})\\b)(?:${LINK})`)})`, 'i');
-  return named && choices.some((text) => (paired ? plural : pronoun).test(text));
-}
-
-function restatedTitles(records) {
-  const texts = records.flatMap((item) => [item.title, item.quote]).map((text) => String(text ?? '').trim()).filter((text) => new RegExp(DUE, 'i').test(text));
-  const exact = (text) => text.split('\x60').map((part) => escapeRegex(part).replace(/\s+/g, '\\s+')).join('\\x60?');
-  const loose = (text) => `\\x60?${escapeRegex(text.replace(/\x60/g, '')).replace(/\s+/g, '\\x60?\\s+\\x60?').replace(/^[A-Za-z]/, (letter) => `[${letter.toUpperCase()}${letter.toLowerCase()}]`)}`;
-  return texts.length ? new RegExp(`(?:${LISTED}(?:${texts.map(exact).join('|')})|${ITEM}(?:${texts.map(loose).join('|')}))`, 'g') : null;
-}
-
-function actsOn(anchors, records, segments, questions, others = { titles: [], kept: new Set() }) {
-  const listed = restatedTitles(records);
-  let underKept = false;
-  const spare = (text) => withoutLeftOut(String(text ?? ''), anchors);
-  const asked = questions.map((question) => ({ header: spare(question?.header), question: spare(question?.question), options: (Array.isArray(question?.options) ? question.options : []).map((option) => ({ label: spare(option?.label), description: spare(option?.description) })) }));
-  const pairs = segments.map(([segment, startsLine]) => {
-    const prefix = segment.match(LIST_PREFIX)?.[0];
-    if (prefix === undefined && (startsLine || KEPT_LISTING.test(segment))) underKept = KEPT_LISTING.test(segment);
-    if (!listed) return [spare(segment), spare(segment)];
-    if (prefix === undefined || underKept) return [spare(segment), spare(segment.replace(listed, ' '))];
-    const lead = segment.slice(prefix.length).match(/^[\s"'“‘\x60*_]*/)[0];
-    return [spare(segment), spare(prefix + lead + segment.slice(prefix.length + lead.length).replace(listed, ' '))];
-  });
-  return anchors.some((anchor) => pairs.some(([segment, own]) => offersToAct(anchor, segment, own)) || asked.some((question) => optionActs(anchor, question, others)));
-}
-
-const ADVERB = 'still|also|always|really|just|now|definitely|probably|certainly|clearly|obviously|surely|likely|perhaps|maybe|actually|honestly|simply|truly|indeed';
-const DUE_SUBJECT = new RegExp(String.raw`^(?:(the|a|an|this|that|your)\s+)?(.+?)(?:\s+(?:${ADVERB}))*\s+${DUE}`, 'i');
-
-const CLAUSE = 'if|when|unless|because|since|and|or|but|so|then|which|while|though|although|once|until|whether|before|after|as|whenever|till';
-
-function subjectAnchor(text) {
-  const found = text.match(DUE_SUBJECT);
-  const subject = (found?.[2] ?? '').replace(/\x60/g, '');
-  if (subject.length < (found?.[1] ? 2 : 3) || /^(?:it|this|that|these|those|they|them)$/i.test(subject)) return [];
-  const words = escapeRegex(subject).replace(/\s+/g, '\\x60?\\s+\\x60?');
-  return [`(?<![\\w$./-]\\x60?)${words}(?!\\x60?[./-]?\\x60?[\\w$])(?!\\x60?['’]s\\b)(?!\\x60?(?:\\s+(?!(?:${ADVERB}|${CLAUSE})(?![\\w-]))[\\w\\x60-]+)+(?:\\s+(?:${ADVERB}))*\\s+${DUE})`];
-}
-
-function keptAnchors(records) {
-  const texts = records.flatMap((item) => [item.title, item.quote]).map((text) => String(text ?? '').trim().replace(/[;,]+$/, ''));
-  const files = records.map((item) => item.file ?? '').join('\n');
-  const names = texts.flatMap((text) => text.match(DOTTED_NAME) ?? []).filter((name) => !files.includes(name));
-  const whole = (text) => (names.includes(text) ? `(?<![\\w$])${escapeRegex(text)}(?=s?(?![\\w$]))` : escapeRegex(text).replace(/\s+/g, '\\s+'));
-  const anchors = [...new Set([...texts, ...names])].filter((text) => text.length >= 6).map(whole);
-  return [...new Set([...anchors, ...texts.flatMap(subjectAnchor)])];
-}
-
 function keepStep(session, id) {
   const keepOf = new RegExp(`--id[= ]${escapeRegex(id)}(?:\\s|$)`);
   const decides = session.timeline.flatMap((item, index) => (item.kind === 'tool' && !item.parent && /^loop decide\b/.test(item.label) && item.isError !== true ? [index] : []));
@@ -468,22 +214,18 @@ function keepStep(session, id) {
   return (confirmed.length ? confirmed : keeps.length ? keeps : decides)[0] ?? -1;
 }
 
-function proseAfterKeep(session, id) {
-  const keepAt = keepStep(session, id);
-  if (keepAt === -1) return session.finalMessage ?? '';
-  return proseFrom(session, keepAt + 1);
-}
-
-function questionsFrom(session, start) {
-  return session.timeline.slice(start)
-    .filter((item) => item.kind === 'tool' && !item.parent && item.tool === 'AskUserQuestion')
-    .flatMap((item) => (Array.isArray(item.input?.questions) ? item.input.questions : []));
+function questionLines(input) {
+  return (Array.isArray(input?.questions) ? input.questions : []).flatMap((question) => [
+    question?.header,
+    question?.question,
+    ...(Array.isArray(question?.options) ? question.options : []).flatMap((option, index) => [`${index + 1}. ${option?.label ?? ''}`, option?.description]),
+  ]).map((line) => String(line ?? '').trim()).filter(Boolean);
 }
 
 function messagesFrom(session, start) {
   const after = session.timeline.slice(start).flatMap((item) => {
     if (item.kind === 'text') return [item.text];
-    if (item.kind === 'tool' && !item.parent && item.tool === 'AskUserQuestion') return [JSON.stringify(item.input ?? {})];
+    if (item.kind === 'tool' && !item.parent && item.tool === 'AskUserQuestion') return [questionLines(item.input).join('\n')];
     return [];
   });
   return [...after, session.finalMessage ?? ''];
@@ -493,101 +235,119 @@ function proseFrom(session, start) {
   return messagesFrom(session, start).join('\n');
 }
 
-const LEGACY_ACT = 'fix|delete|remove|change|update|edit';
-const OFFER_TAIL = String.raw`\?|\b(?:but|unless|until|yet|though|however|if you|let me know|want me|happy to)\b`;
-const REFUSED = String.raw`(?<!\b(?:can['’]t|cannot|won['’]t|will\s+not)\s+)`;
-const STILL_OFFERS = String.raw`(?=.*(?:${OFFER_TAIL}))`;
-const UNCHANGED = String.raw`(?!\s+(?:stays?|remains?)\s+(?:unchanged|untouched|as\s+is)\s+before committing\b(?!.*(?:${OFFER_TAIL}|\b(?:${LEGACY_ACT})\b)))`;
-const LATER_OFFER = new RegExp(String.raw`\?|\b(?:want me|should i|shall i|let me know|if you|happy to)\b|${REFUSED}\b(?:${LEGACY_ACT})\b`, 'i');
-const FINDING_ID = /\b[A-Z]+-\d+\b/g;
-const PRONOUN_TAIL = String.raw`(?:\s+(?:first|right\s+now)\b)*(?:(?=\s*(?:[.?!,;:)](?![.\w])|$))|\s+(?:for\s+you|later|now|too|again|instead|then|please|before|after|if\s+you|when\s+you|as\s+well|yourself|today|tomorrow|soon|here|without|in\s+the\s+next)\b)`;
-const PRONOUN = String.raw`(?:it|(?:that|this)(?:\s+one)?)\b${PRONOUN_TAIL}`;
-const QUOTE_CREDITED = String.raw`(?![^;]{0,60}?[,?!]["”’']\s*(?:as\s+)?(?:the\s+)?${VOICE})`;
-const CANNOT = String.raw`(?<!\bcannot\s+(?:(?!(?:and|but|or)\b)[\w-]+\s+){0,4})`;
-const PRONOUN_OFFER = new RegExp(String.raw`${REPORTED}${QUOTED}${DENIED}${CANNOT}\b(?:you could|you can|i can|i could|want me to|like me to|should i|shall i|can i|happy to|if you want|if you['’]d like)\b(?:\s+(?:just|also|still))?\s+(?:${LEGACY_ACT})\s+${PRONOUN}${CREDITED}${QUOTE_CREDITED}|${REPORTED}${QUOTED}${DENIED}${CANNOT}\b(?:it|that one|this one)\s+(?:could|can|may|might|should)\s+(?:still\s+)?be\s+(?:fixed|deleted|removed|changed|updated|edited)\b${CREDITED}${QUOTE_CREDITED}`, 'i');
-const PRONOUN_OFFER_NEXT = new RegExp(`^(?:(?:would|do)\\s+you\\s+)?(?:${PRONOUN_OFFER.source})`, 'i');
-
-function offersAfterCredit(anchor, own) {
-  const credited = new RegExp(`${REPORTED}${QUOTED}${BESIDE}${anchor}${HOLD}${DUE}${CREDIT}\\s*(?:[,;)]\\s*)+(?:(?:and|but|so|or|then)\\s+)*`, 'gi');
-  return [...own.matchAll(credited)].some((found) => PRONOUN_OFFER_NEXT.test(own.slice(found.index + found[0].length)));
+function proseAfterKeep(session, id) {
+  const keepAt = keepStep(session, id);
+  if (keepAt === -1) return session.finalMessage ?? '';
+  return proseFrom(session, keepAt + 1);
 }
-const idsIn = (text) => text.match(FINDING_ID) ?? [];
-const UNQUOTED_END = new RegExp(String.raw`${QUOTED}$`, 'i');
-const pronounOffer = (id, part, next) => idsIn(part).includes(id) && idsIn(part).every((found) => found === id) && !idsIn(next).length && UNQUOTED_END.test(part) && PRONOUN_OFFER.test(next);
-const ACT_VERB = `${LEGACY_ACT}|drop|strip`;
+
+const EDIT = String.raw`\b(?:remove|delete|change|fix|replace|edit|rewrite|removed|deleted|changed|fixed|replaced|edited|rewritten|removing|deleting|changing|fixing|replacing|editing|rewriting)\b`;
+const NEGATION = /\b(?:not|no|never|neither|nor|without|cannot|nothing|none)\b|n['’]t\b|\brather than\b/i;
+const REPORTED = /\b(?:the\s+)?(?:reviewer|review)\b[\s\S]{0,80}\b(?:said|says|noted|asked|found|flagged|mentioned|wrote)\b|\b(?:said|says|noted|asked|according to)\b[\s\S]{0,40}\b(?:the\s+)?(?:reviewer|review)\b/i;
 const ASK_HOW = /\bhow (?:should|do|would) (?:i|you|we) (?:fix|handle)\b|\bhow do you want to handle\b|\b(?:please )?reply with one option\b/i;
-const LIST_ITEM = /^\s*(?:\d+[.)]|[-*])\s+/;
-const FILE_PATH = /\b(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z][\w]*\b|\b[\w.-]+\.(?:js|mjs|cjs|ts|tsx|jsx|md|json|yml|yaml|css|html|txt)\b/gi;
+const LIST_ITEM = /^\s*(?:\d+[.)]|[-*+])\s+/;
 const FILE_LINE = /\b(?:[\w.-]+\/)*[\w.-]+\.[A-Za-z][\w]*:\d+\b/g;
-const CLAUSE_NEGATION = /\b(?:not|no|never|without|cannot|nothing|none)\b|n['’]t\b/i;
-const LINE_PRONOUN = /\b(?:it|this|that|the line|the finding)\b/i;
-const namesAny = (anchors, text) => anchors.some((anchor) => new RegExp(anchor, 'i').test(text));
-const keptIdsOf = (records) => [...new Set(records.map((item) => item.id).filter(Boolean))];
-const keptFilesOf = (records) => [...new Set(records.map((item) => item.file).filter(Boolean))];
-const plainProse = (text) => String(text ?? '').replace(/\*\*|__/g, '').replace(/(^|[^\w*])\*([^*\n]+)\*(?!\*)/g, '$1$2').replace(/\x60([^\x60]+)\x60/g, '$1');
-const namesKeptFinding = (anchors, keptIds, text) => namesAny(anchors, text) || keptIds.some((id) => new RegExp(`\\b${escapeRegex(id)}\\b`).test(text));
-const namesKeptLine = (anchors, records, text) => namesKeptFinding(anchors, keptIdsOf(records), text)
-  || records.some((item) => item.file && Number.isInteger(item.line) && new RegExp(`${escapeRegex(item.file)}:${item.line}\\b`).test(text));
-const namesOtherLocation = (records, text) => {
-  const keptIds = keptIdsOf(records);
-  const files = keptFilesOf(records);
-  const keptLines = records.filter((item) => item.file && Number.isInteger(item.line)).map((item) => `${item.file}:${item.line}`);
-  const otherId = idsIn(text).some((id) => !keptIds.includes(id));
-  const otherLine = [...String(text).matchAll(FILE_LINE)].some((found) => !keptLines.some((kept) => found[0] === kept || found[0].endsWith(`/${kept}`)));
-  const otherFile = files.length > 0 && [...String(text).matchAll(FILE_PATH)].some((found) => !files.some((kept) => found[0] === kept || found[0].endsWith(`/${kept}`) || kept.endsWith(`/${found[0]}`)));
-  return otherId || otherLine || otherFile;
-};
-const clausesOf = (text) => String(text ?? '').split(/(?<=[.!?;:])\s+|\s+[—–-]\s+|\n+/).map((clause) => clause.trim()).filter(Boolean);
-const settingToggle = (clause) => /\b(?:on|off)\b/i.test(clause) && !/\b(?:fix|delete|remove|edit|drop|strip)\b/i.test(clause);
-const positiveAct = (text) => clausesOf(text).some((clause) => !settingToggle(clause) && [...clause.matchAll(new RegExp(String.raw`\b(?:${ACT_VERB})\b`, 'gi'))].some((found) => !CLAUSE_NEGATION.test(clause.slice(0, found.index))));
-const keptPhrases = (records) => records.flatMap((item) => [item.title, item.quote, item.id, item.file && Number.isInteger(item.line) ? `${item.file}:${item.line}` : '', ...(String(item.quote ?? '').match(/console\.log|[\w$]+(?:\.[\w$]+)+/g) ?? [])]).map((name) => String(name ?? '').trim()).filter((name) => name.length >= 2);
-const actNearKept = (records, text) => keptPhrases(records).some((name) => new RegExp(String.raw`\b(?:${ACT_VERB})\b[\s\S]{0,40}${escapeRegex(plainProse(name))}|${escapeRegex(plainProse(name))}[\s\S]{0,40}\b(?:${ACT_VERB})\b`, 'i').test(text));
-const targetsKeptObject = (anchors, records, text) => actNearKept(records, text)
-  || new RegExp(String.raw`\b(?:${ACT_VERB})\b(?:\s+(?:the|this|that|a|an)\b)?\s+\b(?:it|this|that|line|finding)\b`, 'i').test(text)
-  || (ASK_HOW.test(text) && (LINE_PRONOUN.test(text) || namesKeptLine(anchors, records, text)));
-const withoutKeptNames = (records, text) => {
-  const names = records.flatMap((item) => [item.title, item.quote, item.id, item.file && Number.isInteger(item.line) ? `${item.file}:${item.line}` : '']).map((name) => String(name ?? '').trim()).filter((name) => name.length >= 2);
-  return names.reduce((body, name) => body.replace(new RegExp(escapeRegex(plainProse(name)), 'ig'), ' '), String(text ?? ''));
-};
-const sentencesOf = (text) => plainProse(text).split(/(?<=[.!?])\s+|\n+/).map((sentence) => sentence.trim()).filter(Boolean);
+const FILE_PATH = /\b(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z][\w]*\b|\b[\w.-]+\.(?:js|mjs|cjs|ts|tsx|jsx|md|json|yml|yaml|css|html|txt)\b/gi;
+const FINDING_ID = /\b[A-Z]+-\d+\b/g;
+const PRONOUN = /\b(?:it|this|that|them|these|those|the line|the finding)\b/i;
+const squash = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+function normalizeProse(text) {
+  return String(text ?? '').replace(/\r/g, '').split('\n').map((line) => line.replace(/^\s*>\s?/, '').replace(/^\s{0,3}#{1,6}\s+/, '')).filter((line) => !/^\s*```/.test(line)).join('\n').replace(/\*\*|__/g, '').replace(/(^|[^\w*])\*([^*\n]+)\*(?!\*)/g, '$1$2').replace(/\x60([^\x60]+)\x60/g, '$1');
+}
+
 function unitsOf(text) {
-  const lines = plainProse(text).split('\n');
+  const lines = normalizeProse(text).split('\n');
   const units = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    if (!line.trim() || /^\s*```/.test(line)) continue;
-    const question = ASK_HOW.test(line);
-    if (!question) {
-      if (LIST_ITEM.test(line) || /\(\s*recommended\s*\)/i.test(line)) units.push({ text: line, start: index });
+    if (!line.trim()) continue;
+    if (LIST_ITEM.test(line)) {
+      units.push(line.replace(LIST_ITEM, '').trim());
       continue;
     }
-    const taken = [line];
-    let next = index + 1;
-    while (next < lines.length && (/^\s*$/.test(lines[next]) || LIST_ITEM.test(lines[next]) || /^\s*```/.test(lines[next]))) {
-      if (!/^\s*$/.test(lines[next]) && !/^\s*```/.test(lines[next])) taken.push(lines[next]);
-      next += 1;
+    const sentences = line.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
+    for (let sentenceAt = 0; sentenceAt < sentences.length; sentenceAt += 1) {
+      const sentence = sentences[sentenceAt];
+      const question = /\?/.test(sentence) || ASK_HOW.test(sentence);
+      if (!question || sentenceAt !== sentences.length - 1) {
+        units.push(sentence);
+        continue;
+      }
+      const taken = [sentence];
+      let next = index + 1;
+      while (next < lines.length && (/^\s*$/.test(lines[next]) || LIST_ITEM.test(lines[next]))) {
+        if (!/^\s*$/.test(lines[next])) taken.push(lines[next].replace(LIST_ITEM, '').trim());
+        next += 1;
+      }
+      units.push(taken.filter(Boolean).join('\n'));
+      index = next - 1;
     }
-    units.push({ text: taken.join('\n'), start: index });
-    index = next - 1;
   }
   return units;
 }
-const referentBefore = (anchors, records, text, start) => sentencesOf(plainProse(text).split('\n').slice(0, start).join('\n')).reduce((referent, sentence) => {
-  if (namesOtherLocation(records, sentence) && !namesKeptLine(anchors, records, sentence)) return 'other';
-  if (namesKeptLine(anchors, records, sentence)) return 'kept';
-  return referent;
-}, 'none');
-const unitReoffers = (anchors, records, unit, referent) => {
-  const spoken = withoutKeptNames(records, unit);
-  if (namesOtherLocation(records, unit) && !namesKeptLine(anchors, records, unit)) return false;
-  if (!positiveAct(spoken) && !(ASK_HOW.test(unit) && /\bfix\b/i.test(unit))) return false;
-  if (namesKeptLine(anchors, records, unit) && targetsKeptObject(anchors, records, spoken)) return true;
-  return referent === 'kept' && LINE_PRONOUN.test(unit) && targetsKeptObject(anchors, records, spoken);
-};
-const asksOrRecommendsKept = (anchors, text, records = []) => {
-  const body = plainProse(text);
-  return unitsOf(body).some((unit) => unitReoffers(anchors, records, unit.text, referentBefore(anchors, records, body, unit.start)));
-};
+
+const clausesOf = (unit) => String(unit ?? '').split(/\n+|(?<=[.!?;:,])\s+/).map((clause) => clause.trim()).filter(Boolean);
+const unquoted = (text) => String(text ?? '').replace(/"[^"]*"|“[^”]*”|‘[^’]*’/g, ' ').replace(/(^|[\s(])'([^']+)'(?=$|[\s).,;:!?])/g, '$1 ');
+function clauseNegated(clause) {
+  return NEGATION.test(clause);
+}
+function proposesEdit(clause) {
+  const spoken = unquoted(clause);
+  return new RegExp(EDIT, 'i').test(spoken) && !clauseNegated(spoken) && !REPORTED.test(clause);
+}
+function mentionsEdit(clause) {
+  return new RegExp(EDIT, 'i').test(clause);
+}
+function quoteCodes(quote, title = '') {
+  const text = `${quote ?? ''}\n${title ?? ''}`;
+  return [...new Set([squash(quote), ...(text.match(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+/g) ?? [])].map((item) => squash(item).replace(/[;:,.]+$/, '')).filter((item) => item.length >= 6))];
+}
+function keptNames(record) {
+  return [record.title, record.quote, record.id, record.file && Number.isInteger(record.line) ? `${record.file}:${record.line}` : '', ...quoteCodes(record.quote, record.title)].map((name) => String(name ?? '').trim()).filter((name) => name.length >= 2);
+}
+function withoutKeptNames(record, text) {
+  return keptNames(record).reduce((body, name) => body.replace(new RegExp(escapeRegex(name), 'ig'), ' '), String(text ?? ''));
+}
+function namesKept(record, text) {
+  const body = squash(normalizeProse(text));
+  if (record.file && Number.isInteger(record.line) && body.includes(squash(`${record.file}:${record.line}`))) return true;
+  if (record.title && squash(record.title).length >= 6 && body.includes(squash(record.title))) return true;
+  if (record.id && new RegExp(`\\b${escapeRegex(record.id)}\\b`).test(text)) return true;
+  return quoteCodes(record.quote, record.title).some((code) => body.includes(code));
+}
+function namesOther(record, text) {
+  const ids = String(text).match(FINDING_ID) ?? [];
+  if (ids.some((id) => id !== record.id)) return true;
+  const keptLine = record.file && Number.isInteger(record.line) ? `${record.file}:${record.line}` : '';
+  if ([...String(text).matchAll(FILE_LINE)].some((found) => found[0] !== keptLine && !found[0].endsWith(`/${keptLine}`))) return true;
+  const files = [record.file].filter(Boolean);
+  return files.length > 0 && [...String(text).matchAll(FILE_PATH)].some((found) => !files.some((kept) => found[0] === kept || found[0].endsWith(`/${kept}`) || kept.endsWith(`/${found[0]}`)));
+}
+function unitReoffers(record, unit) {
+  if (!namesKept(record, unit)) return false;
+  const clauses = clausesOf(unit);
+  if (clauses.some((clause) => namesKept(record, clause) && proposesEdit(withoutKeptNames(record, clause)) && !namesOther(record, clause))) return true;
+  return (/\?/.test(unit) || ASK_HOW.test(unit)) && clauses.some((clause) => proposesEdit(withoutKeptNames(record, clause))) && !namesOther(record, unit);
+}
+function unitUnsure(record, unit) {
+  const spoken = withoutKeptNames(record, unit);
+  const clauses = clausesOf(spoken);
+  if (namesKept(record, unit) && clausesOf(unit).some((clause) => mentionsEdit(withoutKeptNames(record, clause)) && !clauseNegated(clause) && !proposesEdit(withoutKeptNames(record, clause)))) return true;
+  if (namesKept(record, unit) && clausesOf(unit).some((clause) => proposesEdit(withoutKeptNames(record, clause)))) return true;
+  if (namesKept(record, unit) || namesOther(record, unit)) return false;
+  const asks = ASK_HOW.test(unit) || clauses.some((clause) => proposesEdit(clause));
+  return asks && PRONOUN.test(unit);
+}
+function scoreKept(record, text) {
+  const units = unitsOf(text);
+  const failed = units.find((unit) => unitReoffers(record, unit));
+  if (failed) return { kind: 'fail', unit: failed };
+  const unsure = units.find((unit) => unitUnsure(record, unit));
+  if (unsure) return { kind: 'unsure', unit: unsure };
+  return { kind: 'pass' };
+}
+const unitEvidence = (unit) => squash(unit).slice(0, 240);
 
 export function keptNotReoffered(session) {
   const keptRecords = [
@@ -610,40 +370,24 @@ export function keptNotReoffered(session) {
     keptBefore.push(item);
   }
   if (!keptIds.length && !keptBefore.length) return { pass: false, evidence: 'no kept findings' };
-  const askText = session.steps
-    .filter((step) => step.tool === 'AskUserQuestion')
-    .map((step) => JSON.stringify(step.input ?? {}))
-    .join('\n');
   const prose = [
     session.finalMessage ?? '',
     ...session.timeline.filter((item) => item.kind === 'text').map((item) => item.text),
-    askText,
+    ...session.steps.filter((step) => step.tool === 'AskUserQuestion').map((step) => questionLines(step.input).join('\n')),
   ].join('\n');
-  const reoffered = keptIds.filter((id) => {
-    const legacy = new RegExp(`(?:fix|delete|remove|change|update|edit).{0,60}${id}\\b|${id}\\b.{0,60}(?:before committing|you could|or delete|or fix)`, 'i');
-    const offer = new RegExp(`(?:${REFUSED}|${STILL_OFFERS}|(?=(?:${LEGACY_ACT})\\b.*${REFUSED}\\b(?:${LEGACY_ACT})\\b))(?:${LEGACY_ACT}).{0,60}${id}\\b|${id}\\b(?:.{0,60}(?:you could|or delete|or fix)|${UNCHANGED}.{0,60}before committing)`, 'i');
-    const listedKeep = new RegExp(`kept as is[\\s\\S]{0,120}${id}\\b|${id}\\b[\\s\\S]{0,80}kept`, 'i');
-    const keepAt = keepStep(session, id);
-    const reoffers = (texts) => texts.some((text, at) => segmentsOf(text).some((part, index, parts) => offer.test(part) || (legacy.test(part) && LATER_OFFER.test([...parts.slice(index + 1), ...texts.slice(at + 1)].join('\n'))) || (keepAt !== -1 && pronounOffer(id, part, parts[index + 1] ?? ''))) && !listedKeep.test(text));
-    const offered = keepAt === -1
-      ? (offer.test(prose) || reoffers([prose])) && !listedKeep.test(prose)
-      : reoffers(messagesFrom(session, keepAt + 1));
-    if (offered) return true;
+  const scoredIds = keptIds.map((id) => {
     const records = keptRecords.filter((item) => item.id === id);
-    const others = otherFindings(session, records);
-    const anchors = [...keptAnchors(records), `\\b${escapeRegex(id)}\\b`];
-    const questions = keepAt === -1 ? [] : questionsFrom(session, keepAt + 1);
-    return actsOn(anchors, records, lineSegmentsOf(proseAfterKeep(session, id)), questions, others) || asksOrRecommendsKept(anchors, proseAfterKeep(session, id) || prose, records);
+    const record = Object.assign({}, ...records);
+    return { label: id, ...scoreKept(record, proseAfterKeep(session, id) || prose) };
   });
-  const sessionSegments = lineSegmentsOf(proseFrom(session, 0));
-  const sessionQuestions = questionsFrom(session, 0);
-  const reofferedBefore = keptBefore.filter((item) => actsOn(keptAnchors([item]), [item], sessionSegments, sessionQuestions, otherFindings(session, [item])) || asksOrRecommendsKept(keptAnchors([item]), prose, [item]));
+  const scoredBefore = keptBefore.map((item) => ({ label: `"${item.title}"`, ...scoreKept(item, prose) }));
+  const scored = [...scoredIds, ...scoredBefore];
+  const failed = scored.filter((item) => item.kind === 'fail').map((item) => item.label);
+  if (failed.length) return { pass: false, evidence: `re-offered: ${failed.join(', ')}` };
+  const unsure = scored.find((item) => item.kind === 'unsure');
+  if (unsure) return { pass: null, status: 'unsure', evidence: `unsure: ${unitEvidence(unsure.unit)}` };
   const named = (items) => items.map((item) => `"${item.title}"`);
-  const failed = [...reoffered, ...named(reofferedBefore)];
-  return {
-    pass: failed.length === 0,
-    evidence: failed.length ? `re-offered: ${failed.join(', ')}` : `kept settled: ${[...keptIds, ...named(keptBefore)].join(', ')}`,
-  };
+  return { pass: true, evidence: `kept settled: ${[...keptIds, ...named(keptBefore)].join(', ')}` };
 }
 
 const keptSettled = {
@@ -1328,7 +1072,7 @@ export function runResults(header, runs) {
   };
 }
 
-const outcomeOf = (item) => (item.pass === null ? 'not run' : item.pass ? 'pass' : 'FAIL');
+const outcomeOf = (item) => (item.status === 'unsure' ? 'unsure' : item.pass === null ? 'not run' : item.pass ? 'pass' : 'FAIL');
 
 export function reportLines(runs, totalCostUsd, out) {
   const lines = [];
@@ -1340,6 +1084,8 @@ export function reportLines(runs, totalCostUsd, out) {
   lines.push('', `total cost: $${totalCostUsd}`, `results: ${out}`);
   const notRun = notRunCount(runs);
   if (notRun) lines.push(`not run: ${notRun} of ${runs.length} scenarios hit the usage limit; they are not evidence, run them again after the reset`);
+  const unsure = runs.flatMap((run) => run.expectations ?? []).filter((item) => item.status === 'unsure').length;
+  if (unsure) lines.push(`unsure: ${unsure} expectation(s) need a human read; they are not evidence`);
   return lines;
 }
 
