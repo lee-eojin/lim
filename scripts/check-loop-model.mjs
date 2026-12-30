@@ -182,7 +182,8 @@ function unprovenSlots(loop) {
 function reofferedSlots(loop, ledger = []) {
   const notKept = new Set(loop.notKept ?? []);
   const ledgerKept = ledger.filter(([slot, kind]) => kind !== 'reviewer' || !notKept.has(slot)).map(([slot]) => slot);
-  const kept = new Set([...(loop.everKept ?? []), ...ledgerKept]);
+  const heldReviewer = [...(loop.heldReviewer ?? [])].filter((slot) => !notKept.has(slot));
+  const kept = new Set([...(loop.everKept ?? []), ...ledgerKept, ...heldReviewer]);
   return findingsOf(loop).flatMap((finding, index) => (
     kept.has(index + 1) && ['open', 'deferred'].includes(finding.where) && finding.decision === 'none' ? [index + 1] : []));
 }
@@ -250,6 +251,8 @@ export function describeTrace(trace, invariant) {
       text = `decide --id ${id(cmd.slot)} --choice ${cmd.choice}`;
     } else if (cmd.name === 'keep') {
       text = `keep --file <path> --quote <line> (${id(cmd.slot)})`;
+    } else if (cmd.name === 'checks') {
+      text = 'checks';
     } else if (cmd.name === 'unattended') {
       text = `unattended ${cmd.on ? '--on' : '--off'}`;
     } else {

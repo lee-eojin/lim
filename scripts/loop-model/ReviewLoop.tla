@@ -139,8 +139,8 @@ BeingFixed(l, s) ==
 
 Init ==
   /\ loop = [awaiting |-> "none", round |-> 0, counts |-> <<>>, unattended |-> FALSE, stopReason |-> "none",
-             stoppedBy |-> "none", stopUnproven |-> FALSE, everKept |-> {}, notKept |-> {}, run |-> 1,
-             findings |-> [s \in Slots |-> Fresh]]
+             stoppedBy |-> "none", stopUnproven |-> FALSE, everKept |-> {}, notKept |-> {}, heldReviewer |-> {},
+             run |-> 1, findings |-> [s \in Slots |-> Fresh]]
   /\ cmd = [name |-> "init"]
   /\ ledger = {}
 
@@ -234,9 +234,21 @@ KeepDeclaredCommand ==
        /\ loop' = IF loop.awaiting # "none" /\ loop.findings[s].where \in {"open", "deferred"}
                   THEN [loop EXCEPT !.findings[s].decision = "keep",
                                     !.everKept = @ \cup {s},
-                                    !.notKept = @ \ {s}]
-                  ELSE loop
+                                    !.notKept = @ \ {s},
+                                    !.heldReviewer = @ \cup {s}]
+                  ELSE [loop EXCEPT !.heldReviewer = @ \cup {s}]
        /\ cmd' = [name |-> "keep", slot |-> s]
+
+\* checks in loop.mjs (rerunChecks): endKeepsThatPassed writes a non-keep decision for every
+\* ledger-kept check whose fingerprint is in passedCheckPrints. The command can run before start
+\* and in any later state. It does not change state.kept, so a finding kept in this run stays kept.
+\* A later run offers that check again if it fails. Reviewer keeps stay in the ledger.
+ChecksCommand ==
+  /\ \E passed \in SUBSET {pair \in ledger : pair[2] = "check"} :
+       /\ passed # {}
+       /\ ledger' = ledger \ passed
+  /\ UNCHANGED loop
+  /\ cmd' = [name |-> "checks"]
 
 \* decide in loop.mjs. It does not look at awaiting, so it can run in any state.
 DecideCommand ==
@@ -246,7 +258,9 @@ DecideCommand ==
        /\ loop.findings[s].decision # choice
        /\ loop' = [loop EXCEPT !.findings[s].decision = choice,
                                !.everKept = IF choice = "keep" THEN @ \cup {s} ELSE @,
-                               !.notKept = @ \ {s}]
+                               !.notKept = @ \ {s},
+                               !.heldReviewer = IF loop.findings[s].kind # "reviewer" THEN @
+                                                ELSE IF choice = "keep" THEN @ \cup {s} ELSE @ \ {s}]
        /\ cmd' = [name |-> "decide", slot |-> s, choice |-> choice]
        /\ ledger' = IF choice = "keep" THEN ledger \cup {<<s, loop.findings[s].kind>>}
                      ELSE ledger \ {<<s, loop.findings[s].kind>>}
@@ -261,7 +275,7 @@ UnattendedCommand ==
           /\ cmd' = [name |-> "unattended", on |-> on]
   /\ UNCHANGED ledger
 
-Next == StartFresh \/ StartNewRun \/ StartResume \/ Record \/ NextCommand \/ RuleCommand \/ DecideCommand \/ KeepDeclaredCommand \/ UnattendedCommand
+Next == StartFresh \/ StartNewRun \/ StartResume \/ Record \/ NextCommand \/ RuleCommand \/ DecideCommand \/ KeepDeclaredCommand \/ ChecksCommand \/ UnattendedCommand
 
 \* TLC treats states that differ only in the last command as one state.
 View == <<loop, ledger>>
@@ -284,7 +298,8 @@ StopWaitingStopHasProof == loop.stoppedBy = "stopWaiting" => ~loop.stopUnproven
 GateNeedsProof == GateAllows(loop) => Unproven(loop) = {}
 LedgerKept(kind) == {s \in Slots : <<s, kind>> \in ledger}
 KeptNeverReoffered ==
-  \A s \in loop.everKept \cup LedgerKept("check") \cup (LedgerKept("reviewer") \ loop.notKept) : s \notin Pending(loop)
+  \A s \in loop.everKept \cup LedgerKept("check")
+        \cup ((LedgerKept("reviewer") \cup loop.heldReviewer) \ loop.notKept) : s \notin Pending(loop)
 
 \* A modeling check, not a property: decideNext gets round = Len(counts) from the table.
 RoundMatchesCounts == loop.awaiting = "review" => Len(loop.counts) + 1 = loop.round
