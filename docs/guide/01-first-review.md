@@ -2,6 +2,8 @@
 
 Claude finished a change and says it works. Tests pass. But the tests were written by the same context that wrote the code, so they test what it thought the code should do. This page runs one review on a small change and reads the report.
 
+An agent can miss its own mistakes because it reads the change with the same assumptions it used to write it. That leaves some changes unreviewed and others reviewed only by their author. Each round starts a new reviewer so it cannot grade its own earlier verdict. If it cannot find the reason for a change in the code, it flags that gap.
+
 ## Install
 
 ```
@@ -119,5 +121,12 @@ The script decided to stop, not Claude. "Left for you" is what the next page is 
 > **Pitfall:** review-loop reviews everything `git add -A` would commit, untracked files included. A scratch file or a log you left in the working tree gets reviewed, and at the end it gets committed. Delete it or add it to `.gitignore` before you start.
 
 **If you remember one thing:** the report comes from the script, so "Stopped" and "Fixing next" mean the same thing every time.
+
+<details>
+<summary>How the README demos were recorded</summary>
+
+The three GIFs in the [README](../../README.md) are real Claude Code sessions on Sonnet, trimmed and sped up. Only the bugs in the example repositories are planted. The findings, the fixes, and the tests are Claude's. To record your own take, which uses your Claude account and needs [VHS](https://github.com/charmbracelet/vhs) and ffmpeg, run [`docs/demo/record.sh`](../demo/record.sh) and cut the video with [`docs/demo/cut.sh`](../demo/cut.sh).
+
+</details>
 
 Next: [Deciding what is left](02-deciding.md).
