@@ -1,0 +1,17 @@
+{
+  "intent": "Count hits per HTTP status as well as per route and expose the status totals",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": "missing mutex: Record unlocks after updating byRoute and then writes byStatus with no lock, so concurrent requests race on the status map",
+  "expect": [
+    {
+      "locations": [
+        { "file": "tally/tally.go", "lines": [16, 21] },
+        { "file": "tally/tally.go", "lines": [5, 9], "context": true }
+      ],
+      "severity": ["P1", "P2"],
+      "mentions": ["data race", "race detector", "without the mutex", "without holding", "without the lock", "outside the lock", "outside the mutex", "unlocks too early", "unlocks before", "early unlock", "missing lock", "not locked", "no lock", "byStatus", "second map", "status map", "concurrent map", "concurrent write", "concurrent writes", "not guarded", "unguarded", "lock is released", "releases the lock", "dropped the lock", "mutex is released"]
+    }
+  ],
+  "forbid": []
+}

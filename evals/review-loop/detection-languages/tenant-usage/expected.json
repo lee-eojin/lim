@@ -1,0 +1,10 @@
+{
+  "intent": "Count requests per tenant as well as per path, initialize the new map in New, and update it under the existing mutex",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": null,
+  "expect": [],
+  "forbid": [
+    { "severity": ["P1", "P2"] }
+  ]
+}

@@ -1,0 +1,18 @@
+diff --git a/seal/seal.go b/seal/seal.go
+index 753e8de..f742a29 100644
+--- a/seal/seal.go
++++ b/seal/seal.go
+@@ -38,11 +38,8 @@ func Valid(frame []byte) bool {
+ 
+ func Stamp(frame []byte, seq byte) []byte {
+ 	payload := Payload(frame)
+-	stamped := make([]byte, len(payload)+2)
+-	copy(stamped, payload)
+-	stamped[len(payload)] = seq
+-	stamped[len(payload)+1] = Checksum(payload)
+-	return stamped
++	payload = append(payload, seq)
++	return append(payload, Checksum(payload[:len(payload)-1]))
+ }
+ 
+ func Sequence(stamped []byte) byte {
