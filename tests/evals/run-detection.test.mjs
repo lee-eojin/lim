@@ -12,7 +12,7 @@ const casesDir = path.join(evalsDir, 'detection');
 const caseSets = [
   { folder: 'detection', minBugs: 10, minClean: 5 },
   { folder: 'detection-hard', minBugs: 5, minClean: 3 },
-  { folder: 'detection-languages', minBugs: 8, minClean: 3 },
+  { folder: 'detection-languages', minBugs: 10, minClean: 4 },
 ].map((set) => {
   const dir = path.join(evalsDir, set.folder);
   const names = readdirSync(dir).filter((name) => existsSync(path.join(dir, name, 'expected.json')));

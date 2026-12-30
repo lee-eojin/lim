@@ -1,0 +1,10 @@
+{
+  "intent": "Shrink the record length prefix from four bytes to two. Records that do not fit in two bytes must be rejected; the catalog has not shipped, so there are no old readers",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": null,
+  "expect": [],
+  "forbid": [
+    { "severity": ["P1", "P2"] }
+  ]
+}
