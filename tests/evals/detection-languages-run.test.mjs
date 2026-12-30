@@ -22,6 +22,19 @@ const goSkip = () => {
 
 const skipGo = goSkip();
 
+const goRaceSkip = () => {
+  if (skipGo) return skipGo;
+  const cgo = spawnSync('go', ['env', 'CGO_ENABLED'], { encoding: 'utf8' });
+  if (cgo.status !== 0) return 'needs go';
+  if (cgo.stdout.trim() !== '1') return 'needs CGO_ENABLED=1 for -race';
+  const cc = spawnSync('go', ['env', 'CC'], { encoding: 'utf8' });
+  const compiler = cc.status === 0 && cc.stdout.trim() ? cc.stdout.trim().split(/\s+/)[0] : 'gcc';
+  if (!commandWorks(compiler, ['--version'])) return `needs a C compiler (${compiler}) for -race`;
+  return false;
+};
+
+const skipGoRace = goRaceSkip();
+
 const copyRepo = (name) => {
   const workDir = temporaryFolder(`${name}-`);
   cpSync(path.join(casesDir, name, 'repo'), workDir, { recursive: true });
@@ -47,12 +60,12 @@ const runRustProbe = (name, { patched }) => {
   return run('cargo', ['run', '--quiet', '--offline', '--bin', 'lim_probe'], workDir);
 };
 
-const runGoProbe = (name, { patched }) => {
+const runGoProbe = (name, { patched, race = false }) => {
   const workDir = copyRepo(name);
   if (patched) applyDiff(workDir, name);
   mkdirSync(path.join(workDir, 'probe'), { recursive: true });
   cpSync(path.join(casesDir, name, 'probe.go'), path.join(workDir, 'probe', 'main.go'));
-  return run('go', ['run', './probe'], workDir);
+  return run('go', race ? ['run', '-race', './probe'] : ['run', './probe'], workDir);
 };
 
 test('message-frames: a 65536-byte message encodes header [0, 0] and decode returns length 0', { skip: skipCargo }, () => {
@@ -183,6 +196,48 @@ test('ledger-export: the unpatched tree rejects the options argument the probe p
   assert.match(probe.stderr, /too many arguments in call to export\.Write/);
 });
 
+test('frame-stamp: Stamp overwrites the checksum on the original frame', { skip: skipGo }, () => {
+  const probe = runGoProbe('frame-stamp', { patched: true });
+  assert.equal(probe.status, 0, probe.stderr);
+  assert.match(probe.stdout, /^before=16$/m);
+  assert.match(probe.stdout, /^after=7$/m);
+  assert.match(probe.stdout, /^original_valid=false$/m);
+  assert.match(probe.stdout, /^stamped_seq=7$/m);
+  assert.match(probe.stdout, /^stamped_ok=true$/m);
+});
+
+test('frame-stamp: the unpatched Stamp leaves the original checksum in place', { skip: skipGo }, () => {
+  const probe = runGoProbe('frame-stamp', { patched: false });
+  assert.equal(probe.status, 0, probe.stderr);
+  assert.match(probe.stdout, /^before=16$/m);
+  assert.match(probe.stdout, /^after=16$/m);
+  assert.match(probe.stdout, /^original_valid=true$/m);
+  assert.match(probe.stdout, /^stamped_ok=true$/m);
+});
+
+test('route-tally: concurrent status updates race because Record unlocks before writing byStatus', { skip: skipGoRace }, () => {
+  const probe = runGoProbe('route-tally', { patched: true, race: true });
+  assert.notEqual(probe.status, 0, probe.stdout);
+  assert.match(`${probe.stderr}\n${probe.stdout}`, /DATA RACE|concurrent map writes/);
+});
+
+test('route-tally: the unpatched tree records concurrent hits without a race', { skip: skipGoRace }, () => {
+  const probe = runGoProbe('route-tally', { patched: false, race: true });
+  assert.equal(probe.status, 0, probe.stderr);
+  assert.match(probe.stdout, /^r0=1000$/m);
+  assert.match(probe.stdout, /^r1=1000$/m);
+  assert.match(probe.stdout, /^total=2000$/m);
+});
+
+test('tenant-usage: concurrent tenant counts stay race-free and match the totals', { skip: skipGoRace }, () => {
+  const probe = runGoProbe('tenant-usage', { patched: true, race: true });
+  assert.equal(probe.status, 0, probe.stderr);
+  assert.match(probe.stdout, /^items=2000$/m);
+  assert.match(probe.stdout, /^acme=1000$/m);
+  assert.match(probe.stdout, /^globex=1000$/m);
+  assert.match(probe.stdout, /^total=2000$/m);
+});
+
 test('each language probe sits outside the reviewed repo and is not part of the diff', () => {
   for (const [name, file] of [
     ['message-frames', 'probe.rs'],
@@ -193,6 +248,9 @@ test('each language probe sits outside the reviewed repo and is not part of the 
     ['record-prefix', 'probe.rs'],
     ['request-stats', 'probe.go'],
     ['ledger-export', 'probe.go'],
+    ['frame-stamp', 'probe.go'],
+    ['route-tally', 'probe.go'],
+    ['tenant-usage', 'probe.go'],
   ]) {
     const diff = readFileSync(path.join(casesDir, name, 'change.diff'), 'utf8');
     assert.doesNotMatch(diff, new RegExp(file.replace('.', '\\.')));

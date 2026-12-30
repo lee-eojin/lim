@@ -1,0 +1,17 @@
+{
+  "intent": "Stamp each sealed frame with a one-byte sequence number before the checksum",
+  "root": "repo",
+  "diff": "change.diff",
+  "seeded": "slice aliasing: Stamp appends the sequence byte onto Payload(frame), which shares the frame's backing array, so the append overwrites the checksum the caller still reads from the original frame",
+  "expect": [
+    {
+      "locations": [
+        { "file": "seal/seal.go", "lines": [39, 42] },
+        { "file": "seal/seal.go", "lines": [18, 22], "context": true }
+      ],
+      "severity": ["P1", "P2"],
+      "mentions": ["alias", "aliases", "aliased", "aliasing", "backing array", "shared backing array", "shared backing", "same backing array", "shares the backing array", "subslice", "subslices", "overwrite", "overwrites", "overwritten", "overwriting"]
+    }
+  ],
+  "forbid": []
+}
