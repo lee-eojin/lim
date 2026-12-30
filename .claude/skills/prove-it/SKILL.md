@@ -23,6 +23,8 @@ node scripts/sync-counts.mjs --check
 
 When a change touches `loop.mjs` or the loop model, also run `node scripts/check-loop-model.mjs` and `node scripts/check-loop-model-sync.mjs`. The sync check fails when a function the model covers changed after the sync blob in `.claude/skills/check-loop-model/SKILL.md`.
 
+When a change touches `pendingSkip`, `commitLandedSince`, `reviewVerdict`, `commitVerdict`, `gate`, or the gate model, also run `node scripts/check-gate-model.mjs` and `node scripts/check-gate-model-sync.mjs`.
+
 ## Evidence contract
 
 Every claim or report carries these six fields:
@@ -69,4 +71,4 @@ The runners in `evals/*/run-*.mjs` use a Claude account and cost real tokens. As
 
 ## Formal model
 
-For the review-loop model, follow `.claude/skills/check-loop-model/SKILL.md`. It holds the commands and the expected results. Do not copy them into other docs, where they would drift.
+For the review-loop model, follow `.claude/skills/check-loop-model/SKILL.md`. For the commit-gate model, follow `.claude/skills/check-gate-model/SKILL.md`. Each holds the commands and the expected results. Do not copy them into other docs, where they would drift.

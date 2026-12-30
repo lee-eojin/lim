@@ -17,6 +17,6 @@ test('package.json parses and npm run lint matches the CONTRIBUTING list in orde
 });
 
 test('npm run lint leaves out the gates node --test already runs and the model check', () => {
-  const doubled = ['check-comments.mjs', 'sync-counts.mjs', 'sync-shared.mjs', 'check-skills.mjs', 'check-loop-model-sync.mjs', 'check-loop-model.mjs'];
+  const doubled = ['check-comments.mjs', 'sync-counts.mjs', 'sync-shared.mjs', 'check-skills.mjs', 'check-loop-model-sync.mjs', 'check-loop-model.mjs', 'check-gate-model-sync.mjs', 'check-gate-model.mjs'];
   assert.deepEqual(lintCommands().filter((command) => doubled.some((name) => command.includes(name))), []);
 });

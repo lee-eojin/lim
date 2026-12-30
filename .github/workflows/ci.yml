@@ -24,6 +24,8 @@ jobs:
           java-version: '21'
       - name: Loop model check
         run: node scripts/check-loop-model.mjs
+      - name: Gate model check
+        run: node scripts/check-gate-model.mjs
       - name: Unit tests
         run: node --test
       - name: Repository checks
