@@ -250,7 +250,7 @@ Sonnetが見逃した1件では、非同期の書き込みの前に空にされ�
 
 2026-11-05に、Opus、同じ`reviewer.md`、Claude Code 2.1.318で両方のセットを再実行しても、仕込んだバグはすべて見つかりました（36件中36件、30件中30件）。ただし各セットで問題のない変更1件にP2が付き、そのケースでは3回すべてで出ました。セットごとに問題のない実行18回中3回で、表の0/18とは異なります。詳細は[review-loop README](../../plugins/review-loop/README.md#measured-behavior)にあります。2件の指摘は[#285](https://github.com/lee-eojin/lim/issues/285)で確認しました。1件は実際の問題だったため、その変更を修正しました。もう1件は意図した丸め処理だったため、そのケースに明記しました。どちらのケースも、その後は再実行していません。
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)には、Python、Rust、Goに仕込んだバグが6件と、問題のない変更が2件あります。1ケースあたり3回実行したところ、OpusとSonnetは18件中18件、Haikuは18件中16件を見つけ、どのモデルも問題のない6回の実行で誤ったP1またはP2を出しませんでした。詳細は[review-loop README](../../plugins/review-loop/README.md#measured-behavior)にあります。
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)には、Python、Rust、Goに仕込んだバグが8件と、問題のない変更が3件あります。2026-10-27の点数は、当時の仕込んだバグ6件と問題のない変更2件のセットに対するものです。1ケースあたり3回実行したところ、OpusとSonnetは18件中18件、Haikuは18件中16件を見つけ、どのモデルも問題のない6回の実行で誤ったP1またはP2を出しませんでした。詳細は[review-loop README](../../plugins/review-loop/README.md#measured-behavior)にあります。
 
 <details>
 <summary>コスト</summary>

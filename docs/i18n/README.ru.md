@@ -250,7 +250,7 @@ Commit gate представляет собой хук, который выкл�
 
 Повторный прогон обоих наборов 2026-11-05 с Opus, тем же `reviewer.md` и Claude Code 2.1.318 снова нашёл все внесённые баги (36 из 36, 30 из 30), но пометил P2 на одном чистом изменении в каждом наборе во всех 3 прогонах этого случая: 3 из 18 чистых прогонов на набор против 0 из 18 в таблице. Подробности — в [review-loop README](../../plugins/review-loop/README.md#measured-behavior). В [#285](https://github.com/lee-eojin/lim/issues/285) разобраны оба замечания: одно оказалось реальным, и это изменение исправили; другое описывает намеренное округление, и теперь это прямо указано в самом случае. С тех пор ни один из этих двух случаев не запускали повторно.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) содержит 6 внесённых багов в Python, Rust и Go и 2 чистых изменения. При 3 запусках на случай Opus и Sonnet нашли 18 из 18, а Haiku 16 из 18, и ни у одной из моделей не было ложных P1 или P2 на 6 чистых запусках; подробности в [review-loop README](../../plugins/review-loop/README.md#measured-behavior).
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) содержит 8 внесённых багов в Python, Rust и Go и 3 чистых изменения. Оценки 2026-10-27 относятся к прежнему набору из 6 внесённых багов и 2 чистых изменений: при 3 запусках на случай Opus и Sonnet нашли 18 из 18, а Haiku 16 из 18, и ни у одной из моделей не было ложных P1 или P2 на 6 чистых запусках; подробности в [review-loop README](../../plugins/review-loop/README.md#measured-behavior).
 
 <details>
 <summary>Стоимость</summary>

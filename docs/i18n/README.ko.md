@@ -250,7 +250,7 @@ Sonnet이 놓친 하나는 비동기 쓰기 전에 비워지는 버퍼에 대해
 
 2026-11-05에 Opus로, 같은 `reviewer.md`와 Claude Code 2.1.318로 두 세트를 다시 돌렸을 때도 심은 버그는 모두 찾았습니다(36개 중 36개, 30개 중 30개). 하지만 세트마다 깨끗한 변경 하나에서 P2를 냈고, 그 케이스는 3번 실행 모두에서 나왔습니다. 세트당 깨끗한 실행 18번 중 3번이며, 표의 0/18과 다릅니다. 자세한 내용은 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)에 있습니다. 두 지적 사항은 [#285](https://github.com/lee-eojin/lim/issues/285)에서 확인했습니다. 하나는 실제 문제여서 그 변경을 고쳤고, 다른 하나는 의도한 반올림이어서 케이스에 그 의도를 적었습니다. 두 케이스 모두 그 뒤로 다시 실행하지 않았습니다.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)에는 Python, Rust, Go에 심은 버그 6개와 깨끗한 변경 2개가 있습니다. 케이스당 3회 실행했을 때 Opus와 Sonnet은 18개 중 18개, Haiku는 18개 중 16개를 찾았고, 어느 모델도 깨끗한 실행 6회에서 잘못 낸 P1이나 P2가 없었습니다. 자세한 내용은 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)에 있습니다.
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)에는 Python, Rust, Go에 심은 버그 8개와 깨끗한 변경 3개가 있습니다. 아래 2026-10-27 점수는 당시의 심은 버그 6개와 깨끗한 변경 2개 세트에 대한 것입니다. 케이스당 3회 실행했을 때 Opus와 Sonnet은 18개 중 18개, Haiku는 18개 중 16개를 찾았고, 어느 모델도 깨끗한 실행 6회에서 잘못 낸 P1이나 P2가 없었습니다. 자세한 내용은 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)에 있습니다.
 
 <details>
 <summary>비용</summary>

@@ -250,7 +250,7 @@ Bảng ở trên là cơ sở cho model mặc định của reviewer. Trên bộ
 
 Một lần chạy lại cả hai bộ vào 2026-11-05 với Opus, cùng `reviewer.md` và Claude Code 2.1.318 vẫn tìm thấy mọi bug được cài sẵn (36 trên 36, 30 trên 30), nhưng gắn P2 cho một thay đổi sạch ở mỗi bộ, trong cả 3 lần chạy của case đó: 3 trên 18 lần chạy sạch mỗi bộ, so với 0 trên 18 trong bảng. [review-loop README](../../plugins/review-loop/README.md#measured-behavior) có chi tiết. [#285](https://github.com/lee-eojin/lim/issues/285) đã làm rõ cả hai phát hiện: một phát hiện là thật nên thay đổi đó đã được sửa; phát hiện còn lại mô tả việc làm tròn có chủ ý, và case đó nay đã ghi rõ điều này. Từ đó đến nay cả hai case đều chưa được chạy lại.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) có 6 bug được cài sẵn bằng Python, Rust và Go cùng 2 thay đổi sạch. Với 3 lần chạy mỗi trường hợp, Opus và Sonnet tìm được 18 trên 18 còn Haiku 16 trên 18, và không model nào có P1 hoặc P2 sai trong 6 lần chạy sạch; [review-loop README](../../plugins/review-loop/README.md#measured-behavior) có chi tiết.
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) có 8 bug được cài sẵn bằng Python, Rust và Go cùng 3 thay đổi sạch. Điểm ngày 2026-10-27 thuộc bộ cũ gồm 6 bug được cài sẵn và 2 thay đổi sạch: với 3 lần chạy mỗi trường hợp, Opus và Sonnet tìm được 18 trên 18 còn Haiku 16 trên 18, và không model nào có P1 hoặc P2 sai trong 6 lần chạy sạch; [review-loop README](../../plugins/review-loop/README.md#measured-behavior) có chi tiết.
 
 <details>
 <summary>Chi phí</summary>

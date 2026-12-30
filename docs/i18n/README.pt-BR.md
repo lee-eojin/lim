@@ -250,7 +250,7 @@ A tabela acima é a base do modelo padrão do revisor. No conjunto difícil, o O
 
 Uma nova execução dos dois conjuntos em 2026-11-05 com Opus, o mesmo `reviewer.md` e Claude Code 2.1.318 ainda encontrou todos os bugs plantados (36 de 36, 30 de 30), mas marcou um P2 em uma alteração limpa de cada conjunto, nas 3 execuções desse caso: 3 de 18 execuções limpas por conjunto, contra 0 de 18 na tabela. O [review-loop README](../../plugins/review-loop/README.md#measured-behavior) tem os detalhes. O [#285](https://github.com/lee-eojin/lim/issues/285) esclareceu os dois achados: um era real, então essa alteração foi corrigida; o outro descreve um arredondamento intencional, e o caso agora informa isso explicitamente. Nenhum dos dois casos foi executado de novo desde então.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) tem 6 bugs plantados em Python, Rust e Go e 2 alterações limpas. Com 3 execuções por caso, o Opus e o Sonnet encontraram 18 de 18 e o Haiku 16 de 18, sem nenhum P1 ou P2 falso em 6 execuções limpas para nenhum deles; o [review-loop README](../../plugins/review-loop/README.md#measured-behavior) tem os detalhes.
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) tem 8 bugs plantados em Python, Rust e Go e 3 alterações limpas. Os números de 2026-10-27 são do conjunto anterior de 6 bugs plantados e 2 alterações limpas: com 3 execuções por caso, o Opus e o Sonnet encontraram 18 de 18 e o Haiku 16 de 18, sem nenhum P1 ou P2 falso em 6 execuções limpas para nenhum deles; o [review-loop README](../../plugins/review-loop/README.md#measured-behavior) tem os detalhes.
 
 <details>
 <summary>Custo</summary>

@@ -10,7 +10,7 @@
         { "file": "tally/tally.go", "lines": [5, 9], "context": true }
       ],
       "severity": ["P1", "P2"],
-      "mentions": ["data race", "race detector", "without the mutex", "without holding", "without the lock", "outside the lock", "outside the mutex", "unlocks too early", "unlocks before", "early unlock", "missing lock", "not locked", "no lock", "byStatus", "second map", "status map", "concurrent map", "concurrent write", "concurrent writes", "not guarded", "unguarded", "lock is released", "releases the lock", "dropped the lock", "mutex is released"]
+      "mentions": ["data race", "race condition", "race detector", "racy", "without the mutex", "without holding the mutex", "missing mutex", "missing lock", "without a lock", "not holding the lock", "lock is released", "releases the lock"]
     }
   ],
   "forbid": []

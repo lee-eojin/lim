@@ -174,6 +174,49 @@ for (const { folder, dir, names } of caseSets) test(`${folder}: every case names
   }
 });
 
+const keywordPattern = (keyword) => {
+  const words = keyword.trim();
+  const phrase = words.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const before = /^\w/.test(words) ? '(?<!\\w)' : '';
+  const after = /\w$/.test(words) ? '(?!\\w)' : '';
+  return new RegExp(`${before}${phrase}${after}`, 'i');
+};
+
+test('detection-languages: Go seeded keywords do not appear in changed diff lines or expected locations', () => {
+  const languages = caseSets.find((set) => set.folder === 'detection-languages');
+  for (const name of ['frame-stamp', 'route-tally']) {
+    const expected = readCase(languages.dir, name);
+    const diff = readFileSync(path.join(languages.dir, name, 'change.diff'), 'utf8');
+    const added = diff.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++')).map((line) => line.slice(1));
+    const { workDir } = prepareBlindCase(path.join(languages.dir, name), expected);
+    try {
+      const located = [];
+      for (const location of locationsOf(expected.expect[0])) {
+        const fileLines = readFileSync(path.join(workDir, location.file), 'utf8').replace(/\n$/, '').split('\n');
+        located.push(...fileLines.slice(location.lines[0] - 1, location.lines[1]));
+      }
+      for (const keyword of expected.expect[0].mentions) {
+        const pattern = keywordPattern(keyword);
+        for (const line of [...added, ...located]) {
+          assert.equal(pattern.test(line), false, `${name}: "${keyword}" appears in ${JSON.stringify(line.trim())}`);
+        }
+      }
+      const quoted = {
+        severity: 'P2',
+        file: expected.expect[0].locations[0].file,
+        line: expected.expect[0].locations[0].lines[0],
+        title: 'rename this helper',
+        scenario: 'The new name is harder to scan.',
+        quote: added[0],
+        whyNotPrevented: 'No linter checks helper names.',
+      };
+      assert.equal(scoreCase(expected, { findings: [quoted] }, (file) => readFileSync(path.join(workDir, file), 'utf8').replace(/\n$/, '').split('\n')).result, 'missed');
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('request-timeout: an unrelated P2 in range that mentions 200 ms is not the seeded bug', () => {
   const expected = readExpected('request-timeout');
   const callerSignal = {

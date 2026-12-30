@@ -248,7 +248,7 @@ The table above is the basis for the reviewer's default model. On the harder set
 
 A rerun of both sets on 2026-11-05 with Opus, the same `reviewer.md`, and Claude Code 2.1.318 still found every seeded bug (36 of 36, 30 of 30), but flagged a P2 on one clean change in each set, in all 3 of its runs: 3 of 18 clean runs per set, against 0 of 18 in the table. The [review-loop README](plugins/review-loop/README.md#measured-behavior) has the details. [#285](https://github.com/lee-eojin/lim/issues/285) settled both findings: one was real, so that change was fixed, and the other describes intended rounding, which the case now states. Neither case has been rerun since.
 
-[`evals/review-loop/detection-languages/`](evals/review-loop/detection-languages/) has 6 seeded bugs in Python, Rust, and Go and 2 clean changes. With 3 runs per case, Opus and Sonnet found 18 of 18 and Haiku 16 of 18, with no false P1 or P2 in 6 clean runs for any of them; the [review-loop README](plugins/review-loop/README.md#measured-behavior) has the details.
+[`evals/review-loop/detection-languages/`](evals/review-loop/detection-languages/) has 8 seeded bugs in Python, Rust, and Go and 3 clean changes. The 2026-10-27 scores are for the older set of 6 seeded bugs and 2 clean changes: with 3 runs per case, Opus and Sonnet found 18 of 18 and Haiku 16 of 18, with no false P1 or P2 in 6 clean runs for any of them; the [review-loop README](plugins/review-loop/README.md#measured-behavior) has the details.
 
 <details>
 <summary>Cost</summary>

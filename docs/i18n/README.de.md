@@ -250,7 +250,7 @@ Die Tabelle oben ist die Grundlage für das Standardmodell des Reviewers. Im sch
 
 Ein erneuter Lauf beider Sets am 2026-11-05 mit Opus, derselben `reviewer.md` und Claude Code 2.1.318 fand weiterhin jeden eingebauten Bug (36 von 36, 30 von 30), markierte aber in jedem Set eine saubere Änderung mit P2, in allen 3 Läufen dieses Falls: 3 von 18 sauberen Läufen pro Set, gegenüber 0 von 18 in der Tabelle. Die [review-loop README](../../plugins/review-loop/README.md#measured-behavior) hat die Details. [#285](https://github.com/lee-eojin/lim/issues/285) hat beide Findings geklärt: Eines war real, deshalb wurde diese Änderung korrigiert. Das andere beschreibt beabsichtigtes Runden, und der Fall nennt das jetzt ausdrücklich. Keiner der beiden Fälle wurde seitdem erneut ausgeführt.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) enthält 6 eingebaute Bugs in Python, Rust und Go sowie 2 saubere Änderungen. Bei 3 Läufen pro Fall fanden Opus und Sonnet 18 von 18 und Haiku 16 von 18, ohne dass eines der Modelle in 6 sauberen Läufen ein falsches P1 oder P2 meldete; Details stehen in der [review-loop README](../../plugins/review-loop/README.md#measured-behavior).
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) enthält 8 eingebaute Bugs in Python, Rust und Go sowie 3 saubere Änderungen. Die Werte vom 2026-10-27 gelten für das ältere Set mit 6 eingebauten Bugs und 2 sauberen Änderungen: Bei 3 Läufen pro Fall fanden Opus und Sonnet 18 von 18 und Haiku 16 von 18, ohne dass eines der Modelle in 6 sauberen Läufen ein falsches P1 oder P2 meldete; Details stehen in der [review-loop README](../../plugins/review-loop/README.md#measured-behavior).
 
 <details>
 <summary>Kosten</summary>

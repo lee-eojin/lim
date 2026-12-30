@@ -1,5 +1,5 @@
 {
-  "intent": "Count requests per tenant as well as per path, initialize the new map in New, and update it under the existing mutex",
+  "intent": "Count requests per tenant as well as per path and include those totals in the snapshot",
   "root": "repo",
   "diff": "change.diff",
   "seeded": null,

@@ -250,7 +250,7 @@ Tabel di atas menjadi dasar model default reviewer. Pada set lebih sulit, Opus m
 
 Satu ulang kedua set pada 2026-11-05 dengan Opus, `reviewer.md` yang sama, dan Claude Code 2.1.318 tetap menemukan setiap bug yang ditanam (36 dari 36, 30 dari 30), tetapi menandai P2 pada satu perubahan bersih di tiap set, pada ketiga jalannya kasus itu: 3 dari 18 jalan bersih per set, dibanding 0 dari 18 di tabel. [review-loop README](../../plugins/review-loop/README.md#measured-behavior) punya detailnya. [#285](https://github.com/lee-eojin/lim/issues/285) sudah menjawab kedua temuan itu: satu nyata, sehingga perubahan itu diperbaiki; yang lain menggambarkan pembulatan yang disengaja, dan kasusnya kini menyatakannya. Kedua kasus itu belum dijalankan ulang sejak saat itu.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) berisi 6 bug yang ditanam dalam Python, Rust, dan Go serta 2 perubahan bersih. Dengan 3 eksekusi per kasus, Opus dan Sonnet menemukan 18 dari 18 dan Haiku 16 dari 18, tanpa P1 atau P2 palsu dalam 6 eksekusi bersih untuk ketiganya; [review-loop README](../../plugins/review-loop/README.md#measured-behavior) memuat detailnya.
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) berisi 8 bug yang ditanam dalam Python, Rust, dan Go serta 3 perubahan bersih. Skor 2026-10-27 berlaku untuk set lama berisi 6 bug yang ditanam dan 2 perubahan bersih: dengan 3 eksekusi per kasus, Opus dan Sonnet menemukan 18 dari 18 dan Haiku 16 dari 18, tanpa P1 atau P2 palsu dalam 6 eksekusi bersih untuk ketiganya; [review-loop README](../../plugins/review-loop/README.md#measured-behavior) memuat detailnya.
 
 <details>
 <summary>Biaya</summary>

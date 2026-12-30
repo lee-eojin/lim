@@ -250,7 +250,7 @@ La tabla de arriba es la base del modelo por defecto del revisor. En el conjunto
 
 Una nueva ejecución de ambos conjuntos el 2026-11-05 con Opus, el mismo `reviewer.md` y Claude Code 2.1.318 sigue encontrando todos los bugs sembrados (36 de 36, 30 de 30), pero marcó un P2 en un cambio limpio de cada conjunto, en las 3 ejecuciones de ese caso: 3 de 18 ejecuciones limpias por conjunto, frente a 0 de 18 en la tabla. El [review-loop README](../../plugins/review-loop/README.md#measured-behavior) tiene los detalles. [#285](https://github.com/lee-eojin/lim/issues/285) aclaró ambos hallazgos: uno era real, así que ese cambio se corrigió; el otro describe un redondeo intencional, y el caso ahora lo indica de forma explícita. Ninguno de los dos casos se ha vuelto a ejecutar desde entonces.
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) tiene 6 bugs sembrados en Python, Rust y Go y 2 cambios limpios. Con 3 ejecuciones por caso, Opus y Sonnet encontraron 18 de 18 y Haiku 16 de 18, sin ningún P1 o P2 falso en 6 ejecuciones limpias para ninguno de ellos; el [review-loop README](../../plugins/review-loop/README.md#measured-behavior) tiene los detalles.
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/) tiene 8 bugs sembrados en Python, Rust y Go y 3 cambios limpios. Las cifras del 2026-10-27 corresponden al conjunto anterior de 6 bugs sembrados y 2 cambios limpios: con 3 ejecuciones por caso, Opus y Sonnet encontraron 18 de 18 y Haiku 16 de 18, sin ningún P1 o P2 falso en 6 ejecuciones limpias para ninguno de ellos; el [review-loop README](../../plugins/review-loop/README.md#measured-behavior) tiene los detalles.
 
 <details>
 <summary>Costo</summary>

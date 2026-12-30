@@ -250,7 +250,7 @@ Sonnet 漏掉的那一个，对在异步写入之前被清空的缓冲区没有�
 
 在 2026-11-05 用 Opus、同一份 `reviewer.md` 和 Claude Code 2.1.318 重跑两组后，仍然找出了全部植入的 bug（36 个中的 36 个、30 个中的 30 个），但每组都有一个干净的改动被标为 P2，且在该用例的 3 次运行中全部出现：每组 18 次干净运行中有 3 次，而表中是 0/18。详情见 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。[#285](https://github.com/lee-eojin/lim/issues/285) 已对这两个发现项得出结论：其中一个属实，因此修正了那个改动；另一个描述的是有意的取整，现在该用例已写明这一点。此后这两个用例都没有重新运行过。
 
-[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)包含用 Python、Rust 和 Go 植入的 6 个 bug，以及 2 个干净的改动。每个用例运行 3 次，Opus 和 Sonnet 找出了 18 个中的 18 个，Haiku 找出了 18 个中的 16 个，三者在 6 次干净运行中都没有误报的 P1 或 P2；详情见 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。
+[`evals/review-loop/detection-languages/`](../../evals/review-loop/detection-languages/)包含用 Python、Rust 和 Go 植入的 8 个 bug，以及 3 个干净的改动。2026-10-27 的分数针对当时那套 6 个植入 bug 和 2 个干净改动：每个用例运行 3 次，Opus 和 Sonnet 找出了 18 个中的 18 个，Haiku 找出了 18 个中的 16 个，三者在 6 次干净运行中都没有误报的 P1 或 P2；详情见 [review-loop README](../../plugins/review-loop/README.md#measured-behavior)。
 
 <details>
 <summary>成本</summary>
