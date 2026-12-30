@@ -43,6 +43,10 @@ $ node "$LOOP" decide --id F-3 --choice keep
 
 ## Make it a rule
 
+Each review records finding types across all worktrees. If earlier reviews raised one of the [four types](../../plugins/review-loop/README.md#what-the-reviewer-looks-for) at least 3 times, Claude recommends a rule. Broad labels like correctness are recorded but never count as repeats.
+
+Claude first looks for a rule or test that should have caught the mistake. It tries enabling an existing lint rule, writing a rule for your current linter, then writing a test. It uses the first option that works. If no typecheck, lint or test can run the rule, Claude records "fix this time only" and explains why.
+
 F-2 was a TODO comment without an issue link. The example project has a small linter that loads every file in `lint-rules/`, so Claude drafts a rule there, never in the file the finding is about, and changes the TODO to `// TODO(#12): express shipping`.
 
 `loop rule` then writes the code from before the fix to a temporary folder, adds the draft, and runs your checks. The first draft only matched a TODO at the start of a line, and the TODO in `src/shipping.js` is indented (excerpt):
@@ -100,6 +104,10 @@ $ node "$LOOP" rule --id F-2 --draft lint-rules/todo-needs-issue.mjs
 ```
 
 `caught` means lint failed on the old code with the draft and passed without it. Claude reads the `tail` to confirm the failure is the rule's own message, not a syntax error in the draft. The third result, `unproven`, means a check timed out or also failed without the draft. [Pitfalls](05-pitfalls.md) shows one.
+
+For `unproven`, Claude tells you which check timed out or failed without the draft. The commit message names a proven rule.
+
+For P1 and P2 fixes, Claude writes a regression test without asking when the project has a test check. An existing failing check can serve as the test. Only a failing test proves a regression test caught the bug. A lint failure alone proves nothing about that bug. The report explains any fix without a test.
 
 ## Check the fixed code
 
