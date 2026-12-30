@@ -907,12 +907,12 @@ function commitLandedSince(root, skip) {
   return entries.slice(0, newer).some((entry) => entry.split('\t')[2]?.startsWith('commit'));
 }
 
-function copyRealIndex(repository, target) {
+export function copyRealIndex(repository, target) {
   try {
     const realIndex = path.resolve(repository.root, git(['rev-parse', '--git-path', 'index'], { cwd: repository.root }).trim());
-    copyFileSync(realIndex, target);
     const { atimeNs, mtimeNs } = statSync(realIndex, { bigint: true });
-    utimesSync(target, Number(atimeNs / 1000000n) / 1000, Number(mtimeNs / 1000000n) / 1000);
+    copyFileSync(realIndex, target);
+    utimesSync(target, Number(atimeNs / 1000000000n), Number(mtimeNs / 1000000000n));
     return true;
   } catch {
     return false;

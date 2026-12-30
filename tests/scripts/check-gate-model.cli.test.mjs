@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { gateDecision } from '../../plugins/review-loop/skills/review-loop/scripts/loop.mjs';
+import { copyRealIndex, gateDecision } from '../../plugins/review-loop/skills/review-loop/scripts/loop.mjs';
 import { temporaryFolder } from '../temp-folders.mjs';
 
 const loopScript = fileURLToPath(new URL('../../plugins/review-loop/skills/review-loop/scripts/loop.mjs', import.meta.url));
@@ -141,6 +141,48 @@ test('CLI gate --off drops skip-once and ignores the commit', () => {
   loop(root, ['gate', '--on']);
   assert.equal(loop(root, ['status']).gate.skipOnce, false);
   assert.equal(verdict(root, 'git commit -am x').decision, 'deny');
+});
+
+function setFileTimesNs(file, atimeNs, mtimeNs) {
+  const script = 'import os,sys; os.utime(sys.argv[1], ns=(int(sys.argv[2]), int(sys.argv[3])))';
+  const args = [file, atimeNs.toString(), mtimeNs.toString()];
+  try {
+    execFileSync('python3', ['-c', script, ...args], { stdio: 'ignore' });
+  } catch {
+    try {
+      execFileSync('python', ['-c', script, ...args], { stdio: 'ignore' });
+    } catch {
+      utimesSync(file, Number(atimeNs) / 1e9, Number(mtimeNs) / 1e9);
+    }
+  }
+}
+
+test('copyRealIndex never writes an atime or mtime later than the original', () => {
+  const root = createRepository();
+  const index = path.join(root, '.git', 'index');
+  const target = path.join(root, 'copied.index');
+  const second = 1_700_000_000n * 1_000_000_000n;
+  const values = [second, second + 1n, second + 999_999_999n];
+  for (let ms = 0; ms < 1000; ms += 1) values.push(second + BigInt(ms) * 1_000_000n);
+  let seed = 562n;
+  for (let i = 0; i < 2000; i += 1) {
+    seed = (seed * 6364136223846793005n + 1n) & 0xffffffffffffffffn;
+    values.push(second + (seed % 1_000_000_000n) + (seed % 97n) * 1_000_000_000n);
+  }
+  let checked = 0;
+  for (const ns of values) {
+    const atimeNs = ns;
+    const mtimeNs = ns + (ns % 7n);
+    setFileTimesNs(index, atimeNs, mtimeNs);
+    const original = statSync(index, { bigint: true });
+    assert.equal(copyRealIndex({ root }, target), true);
+    const copied = statSync(target, { bigint: true });
+    assert.ok(copied.mtimeNs <= original.mtimeNs, `${copied.mtimeNs} > ${original.mtimeNs}`);
+    assert.ok(copied.atimeNs <= original.atimeNs, `${copied.atimeNs} > ${original.atimeNs}`);
+    checked += 1;
+  }
+  assert.equal(checked, values.length);
+  assert.ok(checked >= 2000);
 });
 
 test('CLI denies a plain commit when a reviewed file is edited in the same second as an index timestamp of X.999999', () => {
